@@ -273,7 +273,6 @@ public sealed partial class App
         var city = MapData.Get(demoAt ?? "東京");
         (free.PX, free.PZ) = FreeWorld.CityPos(city);
         if (demoLatLon is (double dLat, double dLon)) (free.PX, free.PZ) = FreeWorld.FromLatLon(dLat, dLon);
-        if (demoBigMap) bigMap = true;
         bool resume = Persist && demoAt == null && demoLatLon == null && save.FreeX is double && save.FreeZ is double;
         if (resume)
         {
@@ -311,6 +310,7 @@ public sealed partial class App
             : $"フリーモード：{free.NearestPlace(free.PX, free.PZ).Name}から出発。{limitNote}。");
         game.AddLog("各地の名所に近づくとスタンプがもらえます。M の地図でクリックした場所へワープもできます。");
         if (demoMoon) EnterMoon(landed: !IsFlyer(playerKind));
+        if (demoBigMap) bigMap = true;
     }
 
     private static float FreeSpeedCapKmh(VehicleKind kind, bool onWater)
@@ -1490,13 +1490,14 @@ public sealed partial class App
     {
         if (UpdateBigMapCamera(out bool clickedLeft, out bool clickedRight)) return;
         int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+        if (HandleMapTravelButton(sw, Ui, clickedLeft, clickedRight)) return;
         var (center, origin, scale) = BigMapView();
         if (HandleCourseEditorInput(sw, sh, Ui, moonMap: false, clickedLeft, clickedRight, mouse =>
         {
             var mp0 = new PointF(center.X + (mouse.X - origin.X) / scale, center.Y + (mouse.Y - origin.Y) / scale);
             return FreeWorld.FromMap(mp0);
         })) return;
-        if (clickedLeft && TryClickRegionBar(sw, Ui)) return;
+        if ((clickedLeft || clickedRight) && TryClickRegionBar(sw, Ui, clickedLeft)) return;
         if (courseEditing || (!clickedLeft && !clickedRight)) return;
         if (clickedLeft && CompetitiveRoom)
         {

@@ -615,6 +615,27 @@ public sealed partial class App
             p.Y >= viewRect.Y - margin && p.Y <= viewRect.Y + viewRect.Height + margin;
 
         var to = (PointF p) => MapPt(p, center, origin, scale);
+        float westEdge = to(Game.ToWorld(0, 0)).X;
+        float eastEdge = to(Game.ToWorld(0, 360)).X;
+        float worldWidth = eastEdge - westEdge;
+        void DrawMapSegment(Vector2 a, Vector2 b, float width, Color color, float margin = 80)
+        {
+            if (Math.Abs(a.X - b.X) <= worldWidth / 2)
+            {
+                if (InView(a, margin) || InView(b, margin)) Raylib.DrawLineEx(a, b, width, color);
+                return;
+            }
+
+            // 経度 0° の継ぎ目をまたぐ線は、地図の左右端に分けて描く。
+            if (a.X > b.X) (a, b) = (b, a);
+            float wrappedLength = a.X + worldWidth - b.X;
+            float t = wrappedLength > 0 ? (a.X - westEdge) / wrappedLength : 0.5f;
+            float edgeY = a.Y + (b.Y - a.Y) * Math.Clamp(t, 0f, 1f);
+            var west = new Vector2(westEdge, edgeY);
+            var east = new Vector2(eastEdge, edgeY);
+            if (InView(a, margin) || InView(west, margin)) Raylib.DrawLineEx(a, west, width, color);
+            if (InView(b, margin) || InView(east, margin)) Raylib.DrawLineEx(east, b, width, color);
+        }
         float effZoom = scale / (38f * u); // 1.0 付近が日本全体表示、大きいほど拡大
 
         // 全カテゴリのラベル重なり防止リスト（主要都市のラベル領域を最優先で予約）
@@ -661,8 +682,7 @@ public sealed partial class App
                 if (hiddenEdges[k][i]) continue;
                 var a = to(island[i]);
                 var b = to(island[(i + 1) % island.Length]);
-                if (!InView(a, 40) && !InView(b, 40)) continue;
-                Raylib.DrawLineEx(a, b, coastThick, coastCol);
+                DrawMapSegment(a, b, coastThick, coastCol, 40);
             }
         }
 
@@ -676,8 +696,7 @@ public sealed partial class App
             {
                 var a = to(pts[i]);
                 var b = to(pts[i + 1]);
-                if (!InView(a, 20) && !InView(b, 20)) continue;
-                Raylib.DrawLineEx(a, b, rThick, rCol);
+                DrawMapSegment(a, b, rThick, rCol, 20);
             }
         }
 
@@ -691,7 +710,7 @@ public sealed partial class App
             {
                 var a = to(lake[i]);
                 var b = to(lake[(i + 1) % lake.Length]);
-                Raylib.DrawLineEx(a, b, 1.8f * u, Rgb(105, 185, 245));
+                DrawMapSegment(a, b, 1.8f * u, Rgb(105, 185, 245));
             }
         }
 
@@ -715,7 +734,7 @@ public sealed partial class App
         {
             var prev = to(CarMapPos);
             var firstP = to(Game.ToWorld(path[0]));
-            Raylib.DrawLineEx(prev, firstP, 6 * u, new Color(255, 140, 0, 200));
+            DrawMapSegment(prev, firstP, 6 * u, new Color(255, 140, 0, 200));
             for (int idx = 0; idx + 1 < path.Count; idx++)
             {
                 var c0 = path[idx];
@@ -727,12 +746,12 @@ public sealed partial class App
                     {
                         var pa = to(Game.ToWorld(navRoad.Points[k].Lat, navRoad.Points[k].Lon));
                         var pb = to(Game.ToWorld(navRoad.Points[k + 1].Lat, navRoad.Points[k + 1].Lon));
-                        Raylib.DrawLineEx(pa, pb, 6 * u, new Color(255, 140, 0, 200));
+                        DrawMapSegment(pa, pb, 6 * u, new Color(255, 140, 0, 200));
                     }
                 }
                 else
                 {
-                    Raylib.DrawLineEx(to(Game.ToWorld(c0)), to(Game.ToWorld(c1)), 6 * u, new Color(255, 140, 0, 200));
+                    DrawMapSegment(to(Game.ToWorld(c0)), to(Game.ToWorld(c1)), 6 * u, new Color(255, 140, 0, 200));
                 }
             }
         }
@@ -753,8 +772,7 @@ public sealed partial class App
             {
                 var pa = to(Game.ToWorld(pts[k].Lat, pts[k].Lon));
                 var pb = to(Game.ToWorld(pts[k + 1].Lat, pts[k + 1].Lon));
-                if (!InView(pa, 60) && !InView(pb, 60)) continue;
-                Raylib.DrawLineEx(pa, pb, roadW, col);
+                DrawMapSegment(pa, pb, roadW, col, 60);
             }
         }
         if (game.Road != null)
@@ -764,7 +782,7 @@ public sealed partial class App
             {
                 var pa = to(Game.ToWorld(pts[k].Lat, pts[k].Lon));
                 var pb = to(Game.ToWorld(pts[k + 1].Lat, pts[k + 1].Lon));
-                Raylib.DrawLineEx(pa, pb, 4.0f * u, Rgb(255, 75, 75));
+                DrawMapSegment(pa, pb, 4.0f * u, Rgb(255, 75, 75));
             }
         }
 
@@ -976,7 +994,7 @@ public sealed partial class App
 
     private Rectangle[] RegionButtonRects(int sw, float u)
     {
-        float y = (freeRoam && CanEditRoom ? 94 : 54) * u;
+        float y = (freeRoam && CanEditRoom ? 134 : 54) * u;
         float gap = 6 * u, h = 28 * u;
         var widths = new float[MapRegions.Length];
         float total = 0;
@@ -1020,7 +1038,7 @@ public sealed partial class App
         Audio.Play(Audio.Select, 0.7f);
     }
 
-    private bool TryClickRegionBar(int sw, float u)
+    private bool TryClickRegionBar(int sw, float u, bool clickedLeft)
     {
         if (courseEditing) return false;
         var mouse = Raylib.GetMousePosition();
@@ -1029,7 +1047,7 @@ public sealed partial class App
         {
             if (Raylib.CheckCollisionPointRec(mouse, rects[i]))
             {
-                JumpBigMapToRegion(i);
+                if (clickedLeft) JumpBigMapToRegion(i);
                 return true;
             }
         }
@@ -1122,15 +1140,12 @@ public sealed partial class App
             bigMapDragging = false;
             bigMapMoved = false;
             if (wasMoved) return true;
+            clickedLeft = Raylib.IsMouseButtonReleased(MouseButton.Left);
+            clickedRight = Raylib.IsMouseButtonReleased(MouseButton.Right);
         }
 
-        if (!bigMapMoved)
-        {
-            if (Raylib.IsMouseButtonReleased(MouseButton.Left)) clickedLeft = true;
-            if (Raylib.IsMouseButtonReleased(MouseButton.Right)) clickedRight = true;
-        }
-        bigMapPan.X = Math.Clamp(bigMapPan.X, -120f, 120f);
-        bigMapPan.Y = Math.Clamp(bigMapPan.Y, -48f, 48f);
+        var panLimit = new Vector2(CachedMapBounds.SpanX, CachedMapBounds.SpanY) / 2f;
+        bigMapPan = Vector2.Clamp(bigMapPan, -panLimit, panLimit);
         return bigMapMoved;
     }
 
@@ -1171,6 +1186,7 @@ public sealed partial class App
             }
         }
         if (freeRoam) DrawCourseEditorBar(sw, sh, u, moonMap: false);
+        DrawMapTravelButton(sw, u);
 
         // 左下：縮尺スケールバー＆凡例パネル
         DrawMapLegendAndScale(18 * u, sh - 148 * u, scale, u);
@@ -1315,8 +1331,8 @@ public sealed partial class App
     private void HandleBigMapMouse()
     {
         if (UpdateBigMapCamera(out bool left, out bool right)) return;
-        if (left && TryClickRegionBar(Raylib.GetScreenWidth(), Ui)) return;
         if (!left && !right) return;
+        if (TryClickRegionBar(Raylib.GetScreenWidth(), Ui, left)) return;
 
         var (center, origin, scale) = BigMapView();
         var mouse = Raylib.GetMousePosition();

@@ -9,9 +9,10 @@ public sealed partial class App
     private const float SpaceTravelDuration = 4f;
     private const float SpaceTravelBlend = 0.85f;
 
-    private sealed class SpaceTravel(bool toMoon)
+    private sealed class SpaceTravel(bool toMoon, bool landOnMoon)
     {
         public bool ToMoon { get; } = toMoon;
+        public bool LandOnMoon { get; } = landOnMoon;
         public float Elapsed { get; set; }
     }
 
@@ -20,10 +21,40 @@ public sealed partial class App
     private Texture2D earthDisc, moonDisc;
     private Vector3[]? travelStars;
 
-    private void BeginSpaceTravel(bool toMoon)
+    private void BeginSpaceTravel(bool toMoon, bool landOnMoon = false)
     {
-        spaceTravel = new SpaceTravel(toMoon);
+        spaceTravel = new SpaceTravel(toMoon, landOnMoon);
         Audio.Play(Audio.Whoosh, 0.65f);
+    }
+
+    private bool ShowMapTravelButton => freeRoam && !CompetitiveRoom && !courseEditing;
+
+    private Rectangle MapTravelButtonRect(int sw, float u)
+    {
+        float y = onMoon ? 108 : CanEditRoom ? 170 : 90;
+        return new Rectangle(sw / 2f - 80 * u, y * u, 160 * u, 34 * u);
+    }
+
+    private void DrawMapTravelButton(int sw, float u)
+    {
+        if (!ShowMapTravelButton) return;
+        var button = MapTravelButtonRect(sw, u);
+        bool hover = Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(), button);
+        Panel(button.X, button.Y, button.Width, button.Height, hover ? Rgb(46, 112, 132) : Rgb(26, 56, 82));
+        TextCentered(onMoon ? "地球へ帰還" : "月へ移動", sw / 2f, button.Y + 7 * u, 16, Color.White);
+    }
+
+    private bool HandleMapTravelButton(int sw, float u, bool clickedLeft, bool clickedRight)
+    {
+        if ((!clickedLeft && !clickedRight) || !ShowMapTravelButton ||
+            !Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(), MapTravelButtonRect(sw, u)))
+            return false;
+        if (clickedLeft && fadeDir == 0)
+        {
+            bigMap = false;
+            BeginSpaceTravel(toMoon: !onMoon, landOnMoon: !IsFlyer(playerKind));
+        }
+        return true;
     }
 
     private void UpdateSpaceTravel(float dt)
@@ -33,7 +64,7 @@ public sealed partial class App
         if (travel.Elapsed >= SpaceTravelDuration - SpaceTravelBlend && onMoon != travel.ToMoon)
         {
             // 背景が飛行シーンに完全に隠れている間に到着先を準備する。
-            if (travel.ToMoon) EnterMoon();
+            if (travel.ToMoon) EnterMoon(landed: travel.LandOnMoon);
             else ReturnToEarth();
             UpdateCamera(dt);
         }

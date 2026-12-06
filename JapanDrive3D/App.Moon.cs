@@ -622,11 +622,13 @@ public sealed partial class App
     {
         int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
         float u = Ui;
+        bool clickedLeft = Raylib.IsMouseButtonReleased(MouseButton.Left);
+        bool clickedRight = Raylib.IsMouseButtonReleased(MouseButton.Right);
+        if (HandleMapTravelButton(sw, u, clickedLeft, clickedRight)) return;
         var center = new Vector2(sw / 2f, sh * 0.49f);
         float radius = Math.Min(sw * 0.34f, sh * 0.30f);
         HandleCourseEditorInput(sw, sh, u, moonMap: true,
-            Raylib.IsMouseButtonReleased(MouseButton.Left),
-            Raylib.IsMouseButtonReleased(MouseButton.Right),
+            clickedLeft, clickedRight,
             mouse =>
             {
                 var d = mouse - center;
@@ -648,6 +650,7 @@ public sealed partial class App
             : confirming ? "もう一度 R を押すと地球へ帰還します" : "M・Esc：閉じる　R を2回：地球へ帰還",
             sw / 2f, helpY, 17, confirming ? Orange : Color.White);
         DrawCourseEditorBar(sw, sh, u, moonMap: true);
+        DrawMapTravelButton(sw, u);
     }
 
     private void DrawMoonMapPlot(Vector2 center, float radius, float u, bool labels)

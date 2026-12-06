@@ -551,11 +551,12 @@ public sealed partial class App
 
         var buttons = CourseEditorButtons(sw, sh, u, courseEditing, moonMap);
         var mouse = Raylib.GetMousePosition();
-        if (clickedLeft)
+        if (clickedLeft || clickedRight)
         {
             for (int i = 0; i < buttons.Length; i++)
             {
                 if (!Raylib.CheckCollisionPointRec(mouse, buttons[i])) continue;
+                if (!clickedLeft) return true;
                 if (courseEditing)
                 {
                     if (i == 0 && courseDraft.Count > 0) courseDraft.RemoveAt(courseDraft.Count - 1);
