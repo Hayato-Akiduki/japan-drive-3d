@@ -17,6 +17,8 @@ public sealed class SaveData
     public float SfxVolume { get; set; } = 1f;
     public bool FreeSpeedLimit { get; set; }
     public bool ManualTransmission { get; set; }
+    public string PlayerName { get; set; } = "";
+    public int PlayerColorIndex { get; set; }
 
     // 日本一周モードの記録
     public int TourClears { get; set; }

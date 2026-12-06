@@ -19,7 +19,7 @@ public static unsafe class Audio
     public static float BgmVolume { get; set; } = 1f;
     public static float SfxVolume { get; set; } = 1f;
 
-    public static Sound Cannon, MachineGun, BombDrop, Explosion, Splash, Stamp, Crash, Thud, Beep, Etc, Neigh, Siren, Fanfare, Whoosh, Select, Shift;
+    public static Sound Cannon, MachineGun, BombDrop, Explosion, Splash, Stamp, Crash, Thud, Beep, Etc, Neigh, Siren, Fanfare, Whoosh, Select, Shift, Horn;
     private static Sound[] bgm = Array.Empty<Sound>();
     private static int bgmTrack = -1;
 
@@ -111,6 +111,15 @@ public static unsafe class Audio
     private static void BuildSounds()
     {
         const float Tau = MathF.PI * 2;
+
+        // クラクション（デュアルトーンの車ホーン）
+        Horn = FromSamples(Gen(0.32f, t =>
+        {
+            float env = Math.Min(1f, t / 0.015f) * Math.Min(1f, (0.32f - t) / 0.04f);
+            float s1 = MathF.Sin(Tau * 415f * t) + 0.35f * MathF.Sin(Tau * 830f * t);
+            float s2 = MathF.Sin(Tau * 523f * t) + 0.35f * MathF.Sin(Tau * 1046f * t);
+            return (s1 + s2) * 0.28f * env;
+        }));
 
         // 砲撃：低いドーンと乾いた破裂音
         var n1 = LowNoise(0.08f);

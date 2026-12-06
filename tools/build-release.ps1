@@ -37,8 +37,35 @@ if (-not $makensis) {
         Where-Object { $_.DirectoryName -notmatch '\\Bin$' } | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $makensis) { throw "NSIS（makensis.exe）が見つかりません。NSIS をインストールするか、環境変数 MAKENSIS に場所を設定してください" }
-& $makensis /V2 /INPUTCHARSET UTF8 "/DVERSION=$version" "/DSRCDIR=$app" "/DOUTFILE=$setup" (Join-Path $root "installer\JapanDrive3D.nsi")
-if ($LASTEXITCODE -ne 0) { throw "インストーラーの作成に失敗しました" }
+$nsisVersion = (& $makensis /VERSION | Out-String).Trim()
+if ($nsisVersion -notmatch '^v?(\d+\.\d+(?:\.\d+)?)' -or [version]$Matches[1] -lt [version]'3.10') {
+    throw "NSIS 3.10 以降が必要です（検出: $nsisVersion）"
+}
+$tailscaleSha256 = "96358F3DACCAFE57F6277E2A1DA49D27E2E3442A152A3CE283E35F3DB692010A"
+$tailscaleTemp = $null
+$tailscaleSetupPath = $env:TAILSCALE_SETUP
+try {
+    if (-not $tailscaleSetupPath) {
+        $tailscaleTemp = New-TemporaryFile
+        $tailscaleSetupPath = $tailscaleTemp.FullName
+        $prevProgress = $ProgressPreference
+        try {
+            $ProgressPreference = "SilentlyContinue"
+            Invoke-WebRequest -UseBasicParsing -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-1.106.4.exe" -OutFile $tailscaleSetupPath
+        } finally {
+            $ProgressPreference = $prevProgress
+        }
+    }
+    if ((Get-FileHash $tailscaleSetupPath -Algorithm SHA256).Hash -ne $tailscaleSha256) {
+        throw "Tailscale セットアップの SHA-256 が一致しません"
+    }
+    & $makensis /V2 /INPUTCHARSET UTF8 "/DVERSION=$version" "/DSRCDIR=$app" "/DOUTFILE=$setup" "/DTAILSCALE_SETUP=$tailscaleSetupPath" (Join-Path $root "installer\JapanDrive3D.nsi")
+    if ($LASTEXITCODE -ne 0) { throw "インストーラーの作成に失敗しました" }
+} finally {
+    if ($tailscaleTemp -and (Test-Path -LiteralPath $tailscaleTemp.FullName)) {
+        Remove-Item -LiteralPath $tailscaleTemp.FullName -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Host ""
 Write-Host "できあがり:"

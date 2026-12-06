@@ -183,6 +183,222 @@ public static class Landmarks
     {
         switch (spot.Name)
         {
+            case "エッフェル塔":
+                {
+                    var iron = Rgb(125, 112, 98);
+                    var deck = Rgb(95, 86, 76);
+                    foreach (int sx in new[] { -1, 1 })
+                        foreach (int sz in new[] { -1, 1 })
+                        {
+                            Segment(sx * 16, 0, sx * 6.5f, 24, sz * 12, 3.2f, 3.2f, iron);
+                            Segment(sx * 6.5f, 24, sx * 2.2f, 52, sz * 4.5f, 2.2f, 2.2f, iron);
+                        }
+                    Box(0, 14, 0, 22, 2.4f, 22, deck);
+                    Box(0, 28, 0, 14, 2.0f, 14, deck);
+                    Cyl(0, 28, 0, 1.4f, 4.2f, 36, 4, iron);
+                    Box(0, 56, 0, 5.5f, 2.2f, 5.5f, deck);
+                    Cyl(0, 57, 0, 0.25f, 0.9f, 18, 6, iron);
+                    return;
+                }
+            case "コロッセオ":
+                {
+                    var trav = Rgb(208, 192, 162);
+                    var dark = Rgb(62, 54, 46);
+                    for (int i = 0; i < 24; i++)
+                    {
+                        float a = i * MathF.PI * 2 / 24;
+                        float x = MathF.Cos(a) * 26, z = MathF.Sin(a) * 21;
+                        float h = i < 14 ? 19f : 12f;
+                        Box(x, h / 2, z, 4.8f, h, 4.2f, trav);
+                        if (h > 14f) Box(x, 6, z, 2.2f, 4.5f, 4.4f, dark);
+                    }
+                    Cyl(0, 0.2f, 0, 22, 22, 0.4f, 24, Rgb(186, 168, 134));
+                    return;
+                }
+            case "ビッグ・ベン":
+                {
+                    var sand = Rgb(206, 186, 142);
+                    Box(0, 20, 0, 10, 40, 10, sand);
+                    Box(0, 41, 0, 11.4f, 9, 11.4f, Rgb(192, 170, 126));
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        Box(0, 41, s * 5.8f, 6.2f, 6.2f, 0.3f, White);
+                        Box(0, 41, s * 6.0f, 0.4f, 2.5f, 0.2f, RoofDark);
+                        Box(s * 5.8f, 41, 0, 0.3f, 6.2f, 6.2f, White);
+                    }
+                    Cyl(0, 45.5f, 0, 0.3f, 6.5f, 15, 4, RoofDark);
+                    Cyl(0, 60.5f, 0, 0.1f, 0.4f, 5, 6, Gold);
+                    return;
+                }
+            case "サグラダ・ファミリア":
+                {
+                    var sand = Rgb(204, 182, 148);
+                    Box(0, 11, 2, 26, 22, 18, sand);
+                    float[] xs = { -11, -4, 4, 11 };
+                    float[] hs = { 46, 52, 52, 46 };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Cyl(xs[i], 0, -5, 1.3f, 2.8f, hs[i], 8, sand);
+                        Ball(xs[i], hs[i] + 1.2f, -5, 1.6f, Gold);
+                    }
+                    Cyl(0, 16, 4, 2.4f, 5.2f, 44, 8, Rgb(194, 170, 136));
+                    Ball(0, 61, 4, 2.2f, Gold);
+                    return;
+                }
+            case "ブランデンブルク門":
+                {
+                    var sand = Rgb(214, 198, 166);
+                    Box(0, 13.5f, 0, 34, 3.2f, 9, sand);
+                    Box(0, 16.2f, 0, 14, 2.6f, 7, sand);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float x = -13.5f + i * 5.4f;
+                        Cyl(x, 0, -2.2f, 0.85f, 0.95f, 12.2f, 10, sand);
+                        Cyl(x, 0, 2.2f, 0.85f, 0.95f, 12.2f, 10, sand);
+                    }
+                    Box(0, 18.8f, 0, 6.5f, 2.6f, 3.5f, Rgb(78, 122, 102));
+                    return;
+                }
+            case "パルテノン神殿":
+                {
+                    var marbleCol = Rgb(232, 224, 206);
+                    Box(0, 1.5f, 0, 36, 3, 22, Stone);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float x = -14f + i * 4f;
+                        Cyl(x, 3, -8, 0.7f, 0.85f, 10, 10, marbleCol);
+                        Cyl(x, 3, 8, 0.7f, 0.85f, 10, 10, marbleCol);
+                    }
+                    Box(0, 13.8f, 0, 32, 1.8f, 18, marbleCol);
+                    Segment(-16, 14.5f, 0, 19, -8.2f, 1.5f, 1.8f, marbleCol);
+                    Segment(0, 19, 16, 14.5f, -8.2f, 1.5f, 1.8f, marbleCol);
+                    return;
+                }
+            case "シドニー・オペラハウス":
+                {
+                    var shell = Rgb(244, 240, 232);
+                    var podium = Rgb(186, 174, 154);
+                    Water(0, 4, 48, Rgb(38, 112, 168));
+                    Box(0, 2.5f, 0, 44, 5, 24, podium);
+                    foreach (var (x, h, r) in new[] { (-13f, 20f, 8.5f), (-3f, 25f, 9.5f), (8f, 18f, 7.5f), (16f, 14f, 6.0f) })
+                    {
+                        Cyl(x, 5, 0, 0.4f, r, h, 4, shell);
+                        Box(x, 8, -3, r * 1.1f, 6, 1.2f, Rgb(54, 70, 88));
+                    }
+                    return;
+                }
+            case "ウルル（エアーズロック）":
+                {
+                    var redRock = Rgb(186, 86, 52);
+                    var ridge = Rgb(164, 72, 42);
+                    Box(0, 18, 0, 110, 36, 58, redRock);
+                    Box(-28, 15, 4, 65, 30, 50, ridge);
+                    Box(30, 14, -4, 62, 28, 48, ridge);
+                    Cyl(0, 30, 0, 38, 52, 12, 12, redRock);
+                    return;
+                }
+            case "タージ・マハル":
+                {
+                    var ivory = Rgb(246, 243, 236);
+                    var pool = Rgb(70, 145, 195);
+                    Box(0, 0.2f, -24, 9, 0.25f, 34, pool);
+                    Box(0, 2, 4, 44, 4, 44, ivory);
+                    Box(0, 12, 4, 24, 16, 24, ivory);
+                    Box(0, 10, -8.1f, 8, 11, 0.4f, Rgb(95, 90, 82));
+                    Cyl(0, 20, 4, 9.5f, 7.2f, 9, 16, ivory);
+                    Ball(0, 28, 4, 9.2f, ivory);
+                    Cyl(0, 36, 4, 0.2f, 0.8f, 6, 8, Gold);
+                    foreach (int sx in new[] { -1, 1 })
+                        foreach (int sz in new[] { -1, 1 })
+                        {
+                            Cyl(sx * 19, 4, 4 + sz * 19, 1.1f, 1.8f, 26, 10, ivory);
+                            Ball(sx * 19, 30.5f, 4 + sz * 19, 1.3f, ivory);
+                        }
+                    return;
+                }
+            case "ブルジュ・ハリファ":
+                {
+                    var burjGlass = Rgb(170, 196, 218);
+                    var trim = Rgb(210, 224, 236);
+                    Cyl(0, 0, 0, 11, 13, 24, 6, burjGlass);
+                    Cyl(0, 24, 0, 8.2f, 10, 26, 6, trim);
+                    Cyl(0, 50, 0, 5.4f, 7.2f, 26, 6, burjGlass);
+                    Cyl(0, 76, 0, 2.8f, 4.4f, 24, 6, trim);
+                    Cyl(0, 100, 0, 0.3f, 1.8f, 28, 6, White);
+                    return;
+                }
+            case "ギザのピラミッド":
+                {
+                    var sand = Rgb(216, 186, 132);
+                    var shade = Rgb(196, 166, 114);
+                    Cyl(0, 0, 8, 0.6f, 38, 42, 4, sand);
+                    Cyl(-44, 0, 26, 0.5f, 28, 32, 4, shade);
+                    Cyl(36, 0, 24, 0.4f, 18, 20, 4, shade);
+                    // スフィンクス
+                    Box(18, 3.2f, -20, 14, 5.5f, 5.5f, shade);
+                    Ball(11, 7.2f, -20, 2.6f, sand);
+                    return;
+                }
+            case "チチェン・イッツァ":
+                {
+                    var limestone = Rgb(192, 182, 158);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float w = 36 - i * 3.1f;
+                        Box(0, i * 2.4f + 1.2f, 0, w, 2.4f, w, limestone);
+                    }
+                    Box(0, 24.2f, 0, 8.5f, 5.2f, 8.5f, Rgb(176, 166, 142));
+                    Box(0, 11, -11, 6.5f, 22, 3, Stone);
+                    return;
+                }
+            case "マチュピチュ":
+                {
+                    var ridge = Rgb(62, 116, 66);
+                    var ruin = Rgb(176, 170, 156);
+                    Cyl(0, 0, 18, 12, 38, 42, 8, ridge);
+                    Cyl(26, 0, 28, 6, 24, 64, 7, Rgb(54, 102, 60));
+                    for (int i = 0; i < 5; i++)
+                        Box(-6, i * 2.2f + 1.1f, -6 + i * 3.5f, 32 - i * 3, 2.2f, 4.5f, Rgb(92, 138, 76));
+                    Box(-4, 14, 4, 14, 5, 9, ruin);
+                    Box(8, 13, 0, 10, 4.5f, 8, ruin);
+                    Box(-12, 13, 0, 9, 4, 7, ruin);
+                    return;
+                }
+            case "コルコバードのキリスト像":
+                {
+                    var rock = Rgb(92, 104, 88);
+                    var statue = Rgb(232, 230, 224);
+                    Cyl(0, 0, 0, 11, 26, 24, 10, rock);
+                    Box(0, 27, 0, 7, 6, 7, Stone);
+                    Box(0, 42, 0, 5.2f, 24, 4.2f, statue);
+                    Box(0, 49, 0, 26, 3.2f, 3.0f, statue);
+                    Ball(0, 56, 0, 2.5f, statue);
+                    return;
+                }
+            case "パナマ運河":
+                {
+                    var canal = Rgb(42, 118, 166);
+                    var wall = Rgb(164, 166, 162);
+                    Box(0, 0.3f, 0, 18, 0.5f, 68, canal);
+                    Box(-13, 2.5f, 0, 8, 5, 68, wall);
+                    Box(13, 2.5f, 0, 8, 5, 68, wall);
+                    Box(0, 3.5f, -12, 18, 5.5f, 1.4f, RoofDark);
+                    Box(0, 3.5f, 16, 18, 5.5f, 1.4f, RoofDark);
+                    Box(0, 3.2f, 2, 7.5f, 4.5f, 18, Red);
+                    Box(0, 6.2f, 4, 6.0f, 3.0f, 8, White);
+                    return;
+                }
+            case "ヴィクトリアの滝":
+                {
+                    var cliff = Rgb(96, 78, 62);
+                    var foam = Rgb(220, 242, 255);
+                    Water(0, -14, 42, Rgb(44, 128, 174));
+                    Box(0, 12, 12, 72, 24, 18, cliff);
+                    Box(0, 12, 2.5f, 64, 24, 1.5f, foam);
+                    for (int i = -3; i <= 3; i++)
+                        Ball(i * 9, 2.5f, -2, 5.5f, new Color((byte)230, (byte)244, (byte)255, (byte)180));
+                    return;
+                }
             case "野獣邸":
                 YajuHouse();
                 return;
@@ -253,6 +469,21 @@ public static class Landmarks
                     Box(0, 31.5f + i * 11, 0, 21, 1, 21, Rgb(52, 103, 104));
                 }
                 Cyl(0, 109, 0, 0.3f, 2.2f, 15, 8, White);
+                return;
+            case "自由の女神":
+                StatueOfLiberty();
+                return;
+            case "ゴールデンゲートブリッジ":
+                GoldenGateBridge();
+                return;
+            case "スペースニードル":
+                SpaceNeedle();
+                return;
+            case "ゲートウェイ・アーチ":
+                GatewayArch();
+                return;
+            case "ハリウッドサイン":
+                HollywoodSign();
                 return;
         }
         switch (spot.Type)
@@ -834,6 +1065,122 @@ public static class Landmarks
                 Box(0, 14.9f, 0, 1.8f, 0.15f, 0.2f, Gold);          // 三日月の兜
                 foreach (float x in new[] { -16f, 16f }) Pine(x, 6, 10);
                 break;
+        }
+    }
+
+    private static void StatueOfLiberty()
+    {
+        var copper = Rgb(102, 168, 146);
+        var torch = Rgb(250, 195, 55);
+        Water(0, 0, 85, Rgb(50, 115, 165));
+        // 星形要塞の土台と台座
+        Cyl(0, 0, 0, 20, 24, 5, 10, Stone);
+        Box(0, 14, 0, 12, 18, 12, Rgb(175, 165, 148));
+        Box(0, 24, 0, 14, 2, 14, Stone);
+        // 女神本体（衣・胴体・左腕の独立宣言書）
+        Cyl(0, 25, 0, 4.2f, 6.2f, 26, 14, copper);
+        Box(-3.8f, 41, -1.5f, 3.2f, 5, 1.4f, copper);
+        // 頭部と7本の冠の光芒
+        Ball(0, 54.5f, 0, 3.3f, copper);
+        for (int i = -3; i <= 3; i++)
+        {
+            float ang = i * 0.28f;
+            Segment(MathF.Sin(ang) * 2.5f, 56.8f, MathF.Sin(ang) * 6.0f, 59.8f, -1.5f, 0.55f, 0.5f, copper);
+        }
+        // 掲げた右腕と黄金のトーチ
+        Segment(3.5f, 47, 7.2f, 64, -1.0f, 1.8f, 1.8f, copper);
+        Cyl(7.4f, 64, -1.0f, 1.6f, 1.1f, 3.2f, 10, Gold);
+        Ball(7.4f, 68.5f, -1.0f, 1.7f, torch);
+    }
+
+    private static void GoldenGateBridge()
+    {
+        var intlOrange = Rgb(205, 65, 38);
+        localZ = 150;
+        Box(0, 0.05f, 0, 620, 0.1f, 360, Rgb(48, 112, 162));
+        Box(0, 24, 0, 320, 2.6f, 12, intlOrange);
+        foreach (float tx in new[] { -64f, 64f })
+        {
+            Box(tx, 40, -5f, 3.4f, 80, 3.4f, intlOrange);
+            Box(tx, 40, 5f, 3.4f, 80, 3.4f, intlOrange);
+            foreach (float hy in new[] { 34f, 52f, 68f, 78f })
+                Box(tx, hy, 0, 3.2f, 3.0f, 13, intlOrange);
+        }
+        foreach (float z in new[] { -5f, 5f })
+        {
+            float prevX = -64, prevY = 79;
+            for (int k = 1; k <= 12; k++)
+            {
+                float x = -64 + 128 * k / 12f;
+                float y = 79 - 50 * (1 - MathF.Pow(x / 64f, 2));
+                Segment(prevX, prevY, x, y, z, 0.7f, 0.7f, intlOrange);
+                prevX = x; prevY = y;
+            }
+            Segment(-64, 79, -158, 26, z, 0.7f, 0.7f, intlOrange);
+            Segment(64, 79, 158, 26, z, 0.7f, 0.7f, intlOrange);
+        }
+        Cyl(-180, 0, 30, 0, 65, 45, 9, Rgb(135, 118, 86));
+        Cyl(185, 0, 60, 0, 82, 55, 9, Rgb(135, 118, 86));
+        localZ = 0;
+    }
+
+    private static void SpaceNeedle()
+    {
+        var white = White;
+        var dark = Rgb(62, 70, 80);
+        // 3本脚のウエストくびれ構造
+        for (int i = 0; i < 3; i++)
+        {
+            float a = i * MathF.PI * 2 / 3;
+            float bx = MathF.Cos(a) * 14, bz = MathF.Sin(a) * 14;
+            float mx = MathF.Cos(a) * 4.5f, mz = MathF.Sin(a) * 4.5f;
+            float tx = MathF.Cos(a) * 10, tz = MathF.Sin(a) * 10;
+            if (recording == null)
+            {
+                Raylib.DrawCylinderEx(new(bx, 0, bz), new(mx, 44, mz), 1.3f, 0.9f, 6, C(white));
+                Raylib.DrawCylinderEx(new(mx, 44, mz), new(tx, 74, tz), 0.9f, 1.1f, 6, C(white));
+            }
+            else
+            {
+                Box(mx, 37, mz, 3, 74, 3, white);
+            }
+        }
+        Cyl(0, 0, 0, 1.8f, 2.5f, 75, 10, dark);
+        // 円盤展望台と尖塔
+        Cyl(0, 74, 0, 18, 12, 3.5f, 20, white);
+        Cyl(0, 77.5f, 0, 14, 18, 3.5f, 20, Rgb(95, 155, 195));
+        Cyl(0, 81, 0, 15, 15, 1.5f, 20, Rgb(230, 105, 50));
+        Cyl(0, 82.5f, 0, 0.35f, 1.6f, 22, 8, white);
+    }
+
+    private static void GatewayArch()
+    {
+        var steel = Rgb(212, 218, 226);
+        Box(0, 0.3f, 0, 76, 0.6f, 18, Stone);
+        const int segs = 20;
+        const float halfW = 32f, maxH = 64f;
+        float prevX = -halfW, prevY = 0f;
+        for (int i = 1; i <= segs; i++)
+        {
+            float t = -1f + 2f * i / segs;
+            float x = halfW * t;
+            float y = maxH * (1f - t * t);
+            float thick = 3.2f - 1.2f * (1f - t * t);
+            Segment(prevX, prevY, x, y, 0, thick, 3.0f, steel);
+            prevX = x; prevY = y;
+        }
+    }
+
+    private static void HollywoodSign()
+    {
+        // マウント・リーの丘と白い9枚の巨大パネル
+        Cyl(0, 0, 35, 20, 70, 32, 12, Rgb(115, 132, 84));
+        Box(0, 16, 12, 60, 10, 18, Rgb(122, 138, 88));
+        for (int i = -4; i <= 4; i++)
+        {
+            float x = i * 5.6f;
+            Box(x, 22, 2, 0.45f, 10, 0.45f, RoofDark);
+            Box(x, 26.5f, 1.5f, 3.8f, 6.2f, 0.55f, White);
         }
     }
 }

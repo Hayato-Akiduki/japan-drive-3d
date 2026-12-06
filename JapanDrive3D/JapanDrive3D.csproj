@@ -8,7 +8,7 @@
     <RootNamespace>JapanDrive</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- ゲームのバージョン。自動更新は GitHub のリリース（v1.1.0 など）と比べる -->
-    <Version>1.9.0</Version>
+    <Version>1.11.1</Version>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <Product>日本一周ドライブ3D</Product>
     <Company>Hayato-Akiduki</Company>
@@ -25,7 +25,7 @@
 
   <!-- 遊び方メモを配布フォルダにも入れる -->
   <ItemGroup>
-    <None Include="遊び方.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="遊び方.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <!-- ゲームのウィンドウのアイコン -->
     <EmbeddedResource Include="icon.png" LogicalName="icon.png" />
   </ItemGroup>
@@ -37,6 +37,11 @@
     <Compile Include="..\JapanDrive\NorthAmericaGeo.cs" Link="Shared\NorthAmericaGeo.cs" />
     <Compile Include="..\JapanDrive\SoutheastAsiaGeo.cs" Link="Shared\SoutheastAsiaGeo.cs" />
     <Compile Include="..\JapanDrive\RussiaGeo.cs" Link="Shared\RussiaGeo.cs" />
+    <Compile Include="..\JapanDrive\EuropeGeo.cs" Link="Shared\EuropeGeo.cs" />
+    <Compile Include="..\JapanDrive\OceaniaGeo.cs" Link="Shared\OceaniaGeo.cs" />
+    <Compile Include="..\JapanDrive\SouthAsiaMiddleEastGeo.cs" Link="Shared\SouthAsiaMiddleEastGeo.cs" />
+    <Compile Include="..\JapanDrive\AfricaGeo.cs" Link="Shared\AfricaGeo.cs" />
+    <Compile Include="..\JapanDrive\LatinAmericaGeo.cs" Link="Shared\LatinAmericaGeo.cs" />
     <Compile Include="..\JapanDrive\JapanGeo.cs" Link="Shared\JapanGeo.cs" />
     <Compile Include="..\JapanDrive\Game.cs" Link="Shared\Game.cs" />
     <Compile Include="..\Multiplayer\RoomProtocol.cs" Link="Shared\RoomProtocol.cs" />

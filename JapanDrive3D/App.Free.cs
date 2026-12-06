@@ -814,7 +814,7 @@ public sealed partial class App
             return;
         }
         HandleTransmissionKeys(allowQE: true);
-        if (!CompetitiveRoom && Raylib.IsKeyPressed(KeyboardKey.V)) SwitchVehicle();
+        if ((!CompetitiveRoom || roomMode == Multiplayer.RoomMode.StampHunt) && Raylib.IsKeyPressed(KeyboardKey.V)) SwitchVehicle();
         if (Raylib.IsKeyPressed(KeyboardKey.C)) cockpit = !cockpit;
         if (Raylib.IsKeyPressed(KeyboardKey.B)) stampBook = true;
         if (Raylib.IsKeyPressed(KeyboardKey.M))
@@ -872,6 +872,12 @@ public sealed partial class App
             Prev = f.R(f.PX + dx * 7.6, freeY + 2.05f, f.PZ + dz * 7.6),
         });
         AddFxW(FxKind.Muzzle, f.PX + dx * 7.6, freeY + 2.05f, f.PZ + dz * 7.6, 1);
+        if (roomMode == Multiplayer.RoomMode.TankBattle && room != null && roomRound?.Phase == Multiplayer.RoundPhase.Playing)
+        {
+            tankShot++;
+            tankTraces[room.Ticket.Seat] = (f.PX, f.PZ, freeY, BarrelHeading, time + 0.18f);
+            nextRoomUpdate = 0;
+        }
         recoil = 1;
         reload = 1.4f;
         shake = Math.Max(shake, 0.35f);
@@ -1490,6 +1496,7 @@ public sealed partial class App
             var mp0 = new PointF(center.X + (mouse.X - origin.X) / scale, center.Y + (mouse.Y - origin.Y) / scale);
             return FreeWorld.FromMap(mp0);
         })) return;
+        if (clickedLeft && TryClickRegionBar(sw, Ui)) return;
         if (courseEditing || (!clickedLeft && !clickedRight)) return;
         if (clickedLeft && CompetitiveRoom)
         {
@@ -1497,11 +1504,26 @@ public sealed partial class App
             return;
         }
         var mouse = Raylib.GetMousePosition();
+        if (clickedLeft && room != null && !CompetitiveRoom)
+        {
+            foreach (var (seat, vehicle) in remoteVehicles)
+            {
+                var pose = InterpolateRemote(vehicle);
+                if (pose.Moon != onMoon) continue;
+                var pt = MapPt(FreeWorld.ToMap(pose.X, pose.Z), center, origin, scale);
+                if (Vector2.Distance(pt, mouse) < 16 * Ui)
+                {
+                    bigMap = false;
+                    WarpToTeammate(seat);
+                    return;
+                }
+            }
+        }
         var mp = new PointF(center.X + (mouse.X - origin.X) / scale, center.Y + (mouse.Y - origin.Y) / scale);
         var (wx, wz) = FreeWorld.FromMap(mp);
         var f = free!;
 
-        // 空港アイコンの近くをクリックした場合は滑走路の端へ正確に合わせる
+        // 空港または名所アイコンの近くをクリックした場合は見やすい開始位置へスナップする
         float? snapHeading = null;
         string? snapName = null;
         foreach (var ap in f.Airports)
@@ -1514,6 +1536,23 @@ public sealed partial class App
                 snapHeading = ap.Heading;
                 snapName = ap.Name;
                 break;
+            }
+        }
+        if (snapName == null)
+        {
+            float bestSpotD = 14 * Ui;
+            foreach (var spot in Spots.All)
+            {
+                var spMap = SpotMapPosition(spot);
+                float dSp = Vector2.Distance(MapPt(spMap, center, origin, scale), mouse);
+                if (dSp >= bestSpotD) continue;
+                bestSpotD = dSp;
+                var (sx, sz) = f.SpotPos.TryGetValue(spot, out var pos) ? pos : FreeWorld.FromMap(spMap);
+                double viewDist = Math.Min(Landmarks.Offset(spot.Type), FreeWorld.CollectRadius(spot.Type) * 0.8f);
+                wx = sx;
+                wz = sz - viewDist;
+                snapHeading = 0f;
+                snapName = $"名所「{spot.Name}」付近";
             }
         }
 

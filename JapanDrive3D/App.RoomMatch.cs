@@ -11,19 +11,91 @@ public sealed partial class App
     private bool courseDraftMoon;
     private readonly List<CoursePoint> courseDraft = new();
 
+    private static readonly (string Name, double Lat, double Lon)[] MatchArenas =
+    [
+        ("月面", 0, 0),
+        ("東京", 35.68, 139.77),
+        ("パリ", 48.86, 2.35),
+        ("ニューヨーク", 40.71, 285.99),
+        ("シドニー", -33.87, 151.21),
+    ];
+
+    private static readonly string[] StampHuntPool =
+    [
+        "富士山", "東京タワー", "エッフェル塔", "コロッセオ", "ビッグ・ベン", "サグラダ・ファミリア",
+        "タージ・マハル", "ブルジュ・ハリファ", "ギザのピラミッド", "シドニー・オペラハウス",
+        "ウルル（エアーズロック）", "自由の女神", "ゴールデンゲートブリッジ", "マチュピチュ", "コルコバードのキリスト像",
+    ];
+
+    private static string ArenaName(RoomMode mode, int arena)
+    {
+        if (mode == RoomMode.Dogfight && arena == 0) arena = 1;
+        return MatchArenas[Math.Clamp(arena, 0, MatchArenas.Length - 1)].Name;
+    }
+
+    private static int NextArena(RoomMode mode, int arena)
+    {
+        int next = (arena + 1) % MatchArenas.Length;
+        if (mode == RoomMode.Dogfight && next == 0) next = 1;
+        return next;
+    }
+
+    private static RaceCourse BuildStampHuntCourse()
+    {
+        var candidates = StampHuntPool
+            .Select(name => Spots.All.FirstOrDefault(s => s.Name == name))
+            .Where(s => s != null)
+            .OrderBy(_ => Random.Shared.Next())
+            .Take(5)
+            .Select(spot =>
+            {
+                var (x, z) = GeoFeatures.RealSpots.TryGetValue(spot!.Name, out var real)
+                    ? FreeWorld.FromLatLon(real.Lat, real.Lon)
+                    : FreeWorld.FromLatLon(spot.City.Lat, spot.City.Lon);
+                return new CoursePoint(Math.Round(x, 1), Math.Round(z, 1));
+            })
+            .ToArray();
+        return new RaceCourse(false, candidates);
+    }
+
     private static string RoomModeName(RoomMode mode) => mode switch
     {
-        RoomMode.Control => "対戦（陣取り）",
+        RoomMode.CoopWorld => "協力・世界一周",
+        RoomMode.TankBattle => "戦車バトル",
+        RoomMode.Dogfight => "空中戦",
         RoomMode.Race => "レース",
+        RoomMode.StampHunt => "世界名所早取り",
         RoomMode.Tag => "鬼ごっこ",
         _ => "フリー走行",
     };
 
-    private static string RoomModeLabel(RoomMode mode, RaceCourse? course) => mode switch
+    private static RoomMode NextMode(RoomMode mode) => mode switch
     {
-        RoomMode.Race when course != null => $"レース（自作・{(course.Moon ? "月面" : "地球")}）",
+        RoomMode.Free => RoomMode.CoopWorld,
+        RoomMode.CoopWorld => RoomMode.TankBattle,
+        RoomMode.TankBattle => RoomMode.Dogfight,
+        RoomMode.Dogfight => RoomMode.Race,
+        RoomMode.Race => RoomMode.StampHunt,
+        RoomMode.StampHunt => RoomMode.Tag,
+        _ => RoomMode.Free,
+    };
+
+    private static string RoomModeLabel(RoomMode mode, RaceCourse? course, int arena = 0) => mode switch
+    {
+        RoomMode.Race => $"レース（{CourseName(course)}）",
+        RoomMode.TankBattle or RoomMode.Tag or RoomMode.Dogfight => $"{RoomModeName(mode)}（{ArenaName(mode, arena)}）",
+        RoomMode.StampHunt => $"世界名所早取り（{course?.Points.Length ?? 5}か所）",
         _ => RoomModeName(mode),
     };
+
+    private static int PresetIndex(RaceCourse? course) =>
+        Array.FindIndex(RacePresets.All, preset => SameCourse(preset.Course, course));
+
+    private static string CourseName(RaceCourse? course)
+    {
+        int index = PresetIndex(course);
+        return index >= 0 ? RacePresets.All[index].Name : $"自作・{(course!.Moon ? "月面" : "地球")}";
+    }
 
     private static bool SameCourse(RaceCourse? a, RaceCourse? b)
     {
@@ -38,53 +110,72 @@ public sealed partial class App
     private void CycleRoomMode()
     {
         if (!CanEditRoom) return;
-        var next = (RoomMode)(((int)roomMode + 1) % 4);
-        QueueRoomConfig(next, updateCourse: false);
-        ApplyRoomState(next, roomCourse, roomRevision, announce: true);
+        var next = NextMode(roomMode);
+        int nextArena = next == RoomMode.Dogfight && roomArena == 0 ? 1 : roomArena;
+        RaceCourse? nextCourse = roomCourse;
+        bool updateCourse = false;
+        if (next == RoomMode.StampHunt)
+        {
+            nextCourse = BuildStampHuntCourse();
+            updateCourse = true;
+        }
+        QueueRoomConfig(next, updateCourse: updateCourse, nextCourse: nextCourse, nextArena: nextArena);
+        ApplyRoomState(next, nextCourse, roomRevision, announce: true, nextArena: nextArena);
     }
 
-    private void QueueRoomConfig(RoomMode nextMode, bool updateCourse, RaceCourse? nextCourse = null)
+    private void QueueRoomConfig(RoomMode nextMode, bool updateCourse, RaceCourse? nextCourse = null, int? nextArena = null)
     {
         if (!CanEditRoom) return;
-        pendingRoomConfig = new RoomConfig(nextMode, nextCourse, updateCourse);
+        pendingRoomConfig = new RoomConfig(nextMode, nextCourse, updateCourse, nextArena ?? roomArena);
         Audio.Play(Audio.Select, 0.85f);
     }
 
-    private void ApplyRoomState(RoomMode nextMode, RaceCourse? nextCourse, int revision, bool announce)
+    private void ApplyRoomState(RoomMode nextMode, RaceCourse? nextCourse, int revision, bool announce, int? nextArena = null)
     {
+        int targetArena = nextArena ?? roomArena;
         bool modeChanged = nextMode != roomMode;
+        bool arenaChanged = targetArena != roomArena;
         bool courseChanged = !SameCourse(nextCourse, roomCourse);
-        bool prevNeedMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse);
+        bool prevNeedMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse, roomArena);
         roomMode = nextMode;
+        roomArena = targetArena;
         roomCourse = nextCourse;
         roomRevision = Math.Max(roomRevision, revision);
 
-        if (modeChanged || (roomMode == RoomMode.Race && courseChanged))
+        if (modeChanged || arenaChanged || (roomMode is RoomMode.Race or RoomMode.StampHunt && courseChanged))
             roomRound = null;
 
-        bool nextNeedMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse);
+        bool nextNeedMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse, roomArena);
         if (CompetitiveRoom)
         {
-            if (modeChanged || (roomMode == RoomMode.Race && (courseChanged || prevNeedMoon != nextNeedMoon)))
+            if (modeChanged || arenaChanged || (roomMode is RoomMode.Race or RoomMode.StampHunt && (courseChanged || prevNeedMoon != nextNeedMoon)))
                 PrepareMatchArena();
         }
         if (announce)
         {
-            if (modeChanged)
-                game.AddLog($"ルームのモードが「{RoomModeLabel(roomMode, roomCourse)}」に変わりました。");
+            if (modeChanged || arenaChanged)
+                game.AddLog($"ルームが「{RoomModeLabel(roomMode, roomCourse, roomArena)}」に変わりました。");
             else if (courseChanged)
-                game.AddLog(roomCourse == null
-                    ? "レースコースが既定の月面コースに戻りました。"
-                    : $"新しい自作コース（{(roomCourse.Moon ? "月面" : "地球")}・全{roomCourse.Points.Length}地点）が共有されました。");
+                game.AddLog(roomMode == RoomMode.StampHunt
+                    ? "世界名所早取りの目的地5か所が更新されました。"
+                    : $"レースコース「{CourseName(roomCourse)}」が共有されました。");
         }
     }
 
     private void PrepareMatchArena()
     {
         if (room == null) return;
-        playerKind = VehicleKind.Sports;
+        playerKind = roomMode switch
+        {
+            RoomMode.TankBattle => VehicleKind.Tank,
+            RoomMode.Dogfight or RoomMode.StampHunt => VehicleKind.Fighter,
+            _ => VehicleKind.Sports,
+        };
+        tankShot = 0;
+        tankTraces.Clear();
+        turretYaw = turretTarget = recoil = reload = 0;
         ApplyVehicle();
-        bool needMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse);
+        bool needMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse, roomArena);
         if (needMoon && !onMoon) EnterMoon(landed: true);
         else if (!needMoon && onMoon) ReturnToEarth();
         SpawnMatchVehicle(room.Ticket.Seat);
@@ -92,10 +183,32 @@ public sealed partial class App
 
     private void SpawnMatchVehicle(int seat)
     {
-        bool needMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse);
+        bool needMoon = RoomMatch.MatchUsesMoon(roomMode, roomCourse, roomArena);
         var (sx, sz, shdg) = roomMode == RoomMode.Race
             ? RoomMatch.RaceSpawn(roomCourse, seat)
             : (RoomMatch.SpawnX(seat), RoomMatch.SpawnZ, 0f);
+        if (roomMode == RoomMode.TankBattle)
+            (sx, sz, shdg) = RoomMatch.TankSpawn(seat);
+        if (!needMoon && roomMode != RoomMode.Race)
+        {
+            int arenaIdx = roomMode == RoomMode.StampHunt ? 1 : (roomArena == 0 ? 1 : roomArena);
+            var (_, lat, lon) = MatchArenas[Math.Clamp(arenaIdx, 1, MatchArenas.Length - 1)];
+            var (cx, cz) = FreeWorld.FromLatLon(lat, lon);
+            if (roomMode == RoomMode.TankBattle)
+            {
+                var (ox, oz, oh) = RoomMatch.TankSpawn(seat);
+                (sx, sz, shdg) = (cx + ox, cz + oz, oh);
+            }
+            else if (roomMode == RoomMode.Dogfight)
+            {
+                var (ox, oz, oh) = RoomMatch.TankSpawn(seat);
+                (sx, sz, shdg) = (cx + ox * 2.0, cz + oz * 2.0, oh);
+            }
+            else
+            {
+                (sx, sz, shdg) = (cx + RoomMatch.SpawnX(seat), cz, 0f);
+            }
+        }
         if (needMoon)
         {
             if (moon is not { } arena) return;
@@ -119,8 +232,20 @@ public sealed partial class App
         float surf = world.SurfaceY(sx, sz);
         bool inWater = !world.OnRoad(sx, sz) && world.IsInWater(sx, sz);
         freeOnWater = inWater;
-        freeY = groundLevel = inWater ? Math.Max(surf, FreeWorld.WaterY - 0.68f) : surf;
-        world.Altitude = altitude = freeKmh = carVy = 0;
+        if (roomMode == RoomMode.Dogfight)
+        {
+            groundLevel = surf;
+            altitude = 180f;
+            freeY = surf + altitude;
+            world.Altitude = altitude;
+            freeKmh = 260f;
+            carVy = 0;
+        }
+        else
+        {
+            freeY = groundLevel = inWater ? Math.Max(surf, FreeWorld.WaterY - 0.68f) : surf;
+            world.Altitude = altitude = freeKmh = carVy = 0;
+        }
         pitch = bank = terrainPitch = terrainBank = steerYaw = 0;
         isDrifting = carAir = prevAirborne = false;
         manualGear = 1;
@@ -146,8 +271,6 @@ public sealed partial class App
     private (double X, double Z)? MatchTarget()
     {
         if (room == null) return null;
-        if (roomMode == RoomMode.Control)
-            return onMoon && roomRound is { Phase: RoundPhase.Playing or RoundPhase.Countdown } ? RoomMatch.ControlPoint : null;
         if (roomMode == RoomMode.Race && roomRound is { Phase: RoundPhase.Playing or RoundPhase.Countdown } &&
             ActiveRaceTarget() is { } target)
             return (target.X, target.Z);
@@ -160,7 +283,7 @@ public sealed partial class App
         {
             float ground = arena.SurfaceY(target.X, target.Z);
             var center = arena.R(target.X, ground + 1, target.Z);
-            float radius = roomMode == RoomMode.Control ? (float)RoomMatch.ControlRadius : (float)RoomMatch.RaceGateRadius(roomCourse);
+            float radius = (float)RoomMatch.RaceGateRadius(roomCourse);
             Raylib.DrawCircle3D(center, radius, Vector3.UnitX, 90, Orange);
             Raylib.DrawCylinder(center, 0.7f, 1.6f, 17, 8, Orange);
             Raylib.DrawSphereEx(center + Vector3.UnitY * 17, 2.5f, 8, 10, Rgb(255, 219, 115));
@@ -181,6 +304,30 @@ public sealed partial class App
 
     private void DrawEarthMatchBeacon(FreeWorld world)
     {
+        if (roomMode is RoomMode.TankBattle or RoomMode.Dogfight && roomRound?.Phase == RoundPhase.Playing)
+        {
+            double range = roomMode == RoomMode.Dogfight ? RoomMatch.DogfightRange : RoomMatch.TankRange;
+            foreach (var trace in tankTraces.Values)
+            {
+                if (time >= trace.Until) continue;
+                double angle = trace.Angle * Math.PI / 180;
+                var (dx, dz) = Math.SinCos(angle);
+                var from = world.R(trace.X + 6 * dx, trace.Y + 2, trace.Z + 6 * dz);
+                var end = world.R(trace.X + range * dx, trace.Y + 2, trace.Z + range * dz);
+                Raylib.DrawLine3D(from, end, roomMode == RoomMode.Dogfight ? Orange : Color.Gold);
+            }
+        }
+        if (roomMode == RoomMode.StampHunt && roomCourse != null)
+        {
+            foreach (var pt in roomCourse.Points)
+            {
+                float g = Math.Max(world.SurfaceY(pt.X, pt.Z), FreeWorld.WaterY);
+                var c = world.R(pt.X, g + 2f, pt.Z);
+                if (c.LengthSquared() > 25000f * 25000f) continue;
+                Raylib.DrawCylinder(c, 3.0f, 7.0f, 360, 8, new Color((byte)255, (byte)205, (byte)55, (byte)190));
+                Raylib.DrawSphereEx(c + Vector3.UnitY * 365, 14f, 8, 10, Orange);
+            }
+        }
         var active = ActiveRaceTarget();
         if (active is { } target)
         {
@@ -302,14 +449,14 @@ public sealed partial class App
             : $"自作コース（{area}・全{course.Points.Length}地点）を共有しました！ F9 で「レース」に切り替えて F8 で開始できます。");
     }
 
-    private void ResetCustomCourse()
+    private void CycleRaceCourse()
     {
         if (!CanEditRoom) return;
         courseEditing = false;
         courseDraft.Clear();
-        QueueRoomConfig(roomMode, updateCourse: true, nextCourse: null);
-        ApplyRoomState(roomMode, null, roomRevision, announce: false);
-        game.AddLog("レースコースを既定の月面コースに戻しました。");
+        var next = RacePresets.All[(PresetIndex(roomCourse) + 1) % RacePresets.All.Length];
+        QueueRoomConfig(RoomMode.Race, updateCourse: true, nextCourse: next.Course);
+        ApplyRoomState(RoomMode.Race, next.Course, roomRevision, announce: true);
     }
 
     private void DrawCourseOnMap(Func<double, double, Vector2> toScreen, bool moonMap, float u, bool labels)
@@ -345,7 +492,7 @@ public sealed partial class App
         }
     }
 
-    private static Rectangle[] CourseEditorButtons(int sw, int sh, float u, bool editing, bool hasCourse, bool moonMap)
+    private static Rectangle[] CourseEditorButtons(int sw, int sh, float u, bool editing, bool moonMap)
     {
         float y = moonMap ? sh - 60 * u : 92 * u;
         float h = 36 * u;
@@ -365,7 +512,7 @@ public sealed partial class App
         }
         else
         {
-            float[] widths = hasCourse ? [185 * u, 210 * u, 175 * u] : [185 * u, 210 * u];
+            float[] widths = [185 * u, 210 * u, 175 * u];
             float total = widths.Sum() + gap * (widths.Length - 1);
             float x = (sw - total) / 2f;
             var rects = new Rectangle[widths.Length];
@@ -402,7 +549,7 @@ public sealed partial class App
             }
         }
 
-        var buttons = CourseEditorButtons(sw, sh, u, courseEditing, roomCourse != null, moonMap);
+        var buttons = CourseEditorButtons(sw, sh, u, courseEditing, moonMap);
         var mouse = Raylib.GetMousePosition();
         if (clickedLeft)
         {
@@ -420,7 +567,7 @@ public sealed partial class App
                 {
                     if (i == 0) BeginCourseEdit(moonMap);
                     else if (i == 1) CycleRoomMode();
-                    else if (i == 2) ResetCustomCourse();
+                    else if (i == 2) CycleRaceCourse();
                 }
                 return true;
             }
@@ -443,7 +590,7 @@ public sealed partial class App
     private void DrawCourseEditorBar(int sw, int sh, float u, bool moonMap)
     {
         if (!CanEditRoom) return;
-        var buttons = CourseEditorButtons(sw, sh, u, courseEditing, roomCourse != null, moonMap);
+        var buttons = CourseEditorButtons(sw, sh, u, courseEditing, moonMap);
         var mouse = Raylib.GetMousePosition();
         string info = courseEditing
             ? $"コース作成中（{(moonMap ? "月面" : "地球")}：{courseDraft.Count}/{RoomProtocol.MaxCoursePoints}地点）　左クリック：地点追加　右クリック：1つ戻す"
@@ -455,9 +602,7 @@ public sealed partial class App
 
         string[] labels = courseEditing
             ? ["1つ戻す (BS)", "全消去", "確定して共有 (Enter)", "キャンセル (Esc)"]
-            : roomCourse != null
-                ? ["コースを作る (K)", $"モード切替 (F9)", "既定コースに戻す"]
-                : ["コースを作る (K)", $"モード切替 (F9)"];
+            : ["コースを作る (K)", "モード切替 (F9)", "レースコース切替"];
         for (int i = 0; i < buttons.Length; i++)
         {
             var r = buttons[i];
@@ -478,28 +623,33 @@ public sealed partial class App
         var gates = RoomMatch.RaceCheckpoints(roomCourse);
         string rule = mode switch
         {
-            RoomMode.Control => "オレンジの陣地を1人で確保すると得点",
+            RoomMode.TankBattle => "マウス・Z/X：砲塔　Ctrl・左クリック：発射　命中で1点",
+            RoomMode.Dogfight => "戦闘機で空中戦！　左クリック・Ctrl：機銃発射（射程450m・命中で1点）",
+            RoomMode.StampHunt => $"地図(M)の5か所の名所を誰が一番早く巡れるか対決！（乗り物自由）",
             RoomMode.Race => $"オレンジの目印を順番に通過（全{gates.Length}か所）",
             _ => "鬼は相手に近づくと交代。逃げた時間で競う",
         };
         var round = roomRound;
-        bool canStart = RoomMatch.CanStart(roomPlayers, mode, roomCourse);
+        bool canStart = RoomMatch.CanStart(roomPlayers, mode, roomCourse, roomArena);
         string status = round?.Phase switch
         {
             RoundPhase.Countdown => $"スタートまで {Math.Max(1, Math.Ceiling(round.Seconds)):0}",
             RoundPhase.Playing => $"残り {Math.Max(0, Math.Ceiling(round.Seconds)):0} 秒" +
-                (mode == RoomMode.Tag ? round.It == ticket.Seat ? "　あなたが鬼です" : $"　鬼：P{round.It}" : ""),
-            RoundPhase.Finished => (round.Winners.Length == 1 ? $"勝者：P{round.Winners[0]}"
-                : round.Winners.Length > 1 ? $"同点：{string.Join("・", round.Winners.Select(seat => $"P{seat}"))}" : "試合終了") +
+                (mode == RoomMode.Tag ? round.It == ticket.Seat ? "　あなたが鬼です" : $"　鬼：{PlayerLabel(round.It)}" : ""),
+            RoundPhase.Finished => (round.Winners.Length == 1 ? $"勝者：{PlayerLabel(round.Winners[0])}"
+                : round.Winners.Length > 1 ? $"同点：{string.Join("・", round.Winners.Select(PlayerLabel))}" : "試合終了") +
                 (IsRoomHost && canStart ? "　F8：再戦" : ""),
             _ => IsRoomHost && canStart
                 ? "F8：試合開始" : "参加者とホストの開始操作を待っています",
         };
+        int huntTotal = roomCourse?.Points.Length ?? 5;
         string scores = round == null || round.Scores.Length == 0 ? rule
             : string.Join("　", round.Scores.Select(score =>
-                $"P{score.Seat}{(score.Seat == ticket.Seat ? "（自分）" : "")} " +
-                (mode == RoomMode.Race ? $"{score.Points:0}/{gates.Length}" : $"{score.Points:0.0}秒")));
-        string header = $"{RoomModeLabel(mode, roomCourse)}　｜　{status}";
+                $"{PlayerLabel(score.Seat)}{(score.Seat == ticket.Seat ? "（自分）" : "")} " +
+                (mode == RoomMode.Race ? $"{score.Points:0}/{gates.Length}" :
+                 mode == RoomMode.StampHunt ? $"{score.Points:0}/{huntTotal}" :
+                 mode is RoomMode.TankBattle or RoomMode.Dogfight ? $"{score.Points:0}点" : $"{score.Points:0.0}秒")));
+        string header = $"{RoomModeLabel(mode, roomCourse, roomArena)}　｜　{status}";
         float width = Math.Max(Measure(header, 17).X, Measure(scores, 14).X) + 30 * u;
         Panel((sw - width) / 2, sh - 173 * u, width, 62 * u, Rgb(17, 41, 64));
         TextCentered(header, sw / 2f, sh - 163 * u, 17, Color.White);

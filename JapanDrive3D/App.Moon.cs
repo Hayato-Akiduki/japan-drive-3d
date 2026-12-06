@@ -122,6 +122,9 @@ public sealed partial class App
         game.AddLog(flyer ? "地球の上空へ帰還しました！" : "地球に帰還しました。現在の乗り物で出発できます。");
     }
 
+    private int tankShot;
+    private readonly Dictionary<int, (double X, double Z, float Y, float Angle, float Until)> tankTraces = new();
+
     private void UpdateMoon(float dt)
     {
         if (roomRound?.Phase == RoundPhase.Countdown)
@@ -130,6 +133,32 @@ public sealed partial class App
             return;
         }
         var m = moon!;
+        if (roomMode == RoomMode.TankBattle && !bigMap && !stampBook)
+        {
+            var delta = Raylib.GetMouseDelta();
+            if (Math.Abs(delta.X) > 0.5f && shotFile == null)
+            {
+                float sw = Raylib.GetScreenWidth();
+                turretTarget = -(Raylib.GetMouseX() - sw / 2) / (sw / 2) * 120f;
+            }
+            if (Raylib.IsKeyDown(KeyboardKey.Z)) turretTarget += 100 * dt;
+            if (Raylib.IsKeyDown(KeyboardKey.X)) turretTarget -= 100 * dt;
+            turretTarget = Math.Clamp(turretTarget, -180f, 180f);
+            turretYaw += Math.Clamp(turretTarget - turretYaw, -120 * dt, 120 * dt);
+            reload = Math.Max(0, reload - dt);
+            recoil = Math.Max(0, recoil - 4 * dt);
+            if (roomRound?.Phase == RoundPhase.Playing && reload == 0 &&
+                (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsKeyPressed(KeyboardKey.LeftControl) ||
+                 Raylib.IsKeyPressed(KeyboardKey.RightControl)))
+            {
+                tankShot++;
+                tankTraces[room!.Ticket.Seat] = (m.PX, m.PZ, freeY, BarrelHeading, time + 0.18f);
+                nextRoomUpdate = 0;
+                reload = RoomMatch.ReloadMs / 1000f + 0.15f;
+                recoil = 1;
+                Audio.Play(Audio.Cannon, 0.85f);
+            }
+        }
         bool up = Raylib.IsKeyDown(KeyboardKey.Up) || Raylib.IsKeyDown(KeyboardKey.W);
         bool down = Raylib.IsKeyDown(KeyboardKey.Down) || Raylib.IsKeyDown(KeyboardKey.S);
         float steer = SteerInput();
@@ -440,6 +469,20 @@ public sealed partial class App
         scene.FogScale = 100f; // 月は大気がないため霧フェードを無効化
         m.Draw(camera.Position, time);
         DrawMoonMatchBeacon(m);
+        if (roomMode == RoomMode.TankBattle && roomRound?.Phase == RoundPhase.Playing)
+        {
+            foreach (var trace in tankTraces.Values)
+            {
+                if (time >= trace.Until) continue;
+                double angle = trace.Angle * Math.PI / 180;
+                var (dx, dz) = Math.SinCos(angle);
+                double reach = RoomMatch.TankBeamDistance(trace.X, trace.Z, trace.Y, dx, dz);
+                if (reach <= 4) continue;
+                var from = m.R(trace.X + 4 * dx, trace.Y + 2, trace.Z + 4 * dz);
+                var end = m.R(trace.X + reach * dx, trace.Y + 2, trace.Z + reach * dz);
+                Raylib.DrawLine3D(from, end, Color.Gold);
+            }
+        }
 
         if (IsFlyer(playerKind))
         {
@@ -559,9 +602,12 @@ public sealed partial class App
             ? "↑↓ 推進/減速　←→ 旋回　Space 上昇（高度5,000mで地球帰還）　Shift 降下・着陸　V 車に乗り換え　F4 速度上限　C 視点"
             : IsFlyer(playerKind)
                 ? "↑↓ 推進/減速　←→ 旋回　Space 上昇　Shift 降下　V 乗り物　C 視点"
-                : "↑↓ アクセル/ブレーキ　←→ ハンドル　Space 月面ジャンプ / ドリフト　H AT/MT切替　V 乗り物　C 視点";
+                : roomMode == RoomMode.TankBattle
+                    ? "↑↓ アクセル/ブレーキ　←→ 旋回　マウス・Z/X 砲塔　左クリック・Ctrl 発射　Space ジャンプ　C 砲手視点"
+                    : "↑↓ アクセル/ブレーキ　←→ ハンドル　Space 月面ジャンプ / ドリフト　H AT/MT切替　V 乗り物　C 視点";
         var hm = Measure(help, 13);
         Text(help, (sw - hm.X) / 2, sh - 24 * u, 13, new Color(255, 255, 255, 175));
+        if (!bigMap && !stampBook) DrawCrosshair(u);
         if (bigMap) DrawMoonMap(sw, sh, u, confirming);
     }
 

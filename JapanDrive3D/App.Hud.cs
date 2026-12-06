@@ -126,7 +126,8 @@ public sealed partial class App
     {
         Raylib.DrawRing(c, r * 0.86f, r, 0, 360, 48, ink);
         Raylib.DrawRing(c, r * 0.74f, r * 0.78f, 0, 360, 48, ink);
-        float size = Math.Clamp(r * 1.25f / Math.Max(3, spot.Name.Length) / Ui, 8, r * 0.36f / Ui);
+        float maxSize = Math.Max(6f, r * 0.36f / Ui);
+        float size = Math.Clamp(r * 1.25f / Math.Max(3, spot.Name.Length) / Ui, Math.Min(8f, maxSize), maxSize);
         var name = spot.Name.Replace("（", "\n（");
         var lines = name.Split('\n');
         float total = lines.Length * size * 1.15f * Ui;
@@ -158,32 +159,54 @@ public sealed partial class App
         TextCentered(msg, center.X, center.Y + r * 1.15f, 20, new Color((byte)255, (byte)230, (byte)120, alpha));
     }
 
+    private int stampBookPage;
+
+    private static (Rectangle Prev, Rectangle Next) StampBookPageRects(float px, float py, float pw, float u) =>
+        (new Rectangle(px + 24 * u, py + 20 * u, 130 * u, 32 * u),
+         new Rectangle(px + pw - 154 * u, py + 20 * u, 130 * u, 32 * u));
+
     private void DrawStampBook(int sw, int sh, float u)
     {
         Raylib.DrawRectangle(0, 0, sw, sh, new Color(20, 15, 10, 235));
         float pw = Math.Min(sw - 40 * u, 1500 * u), ph = sh - 40 * u;
         float px = (sw - pw) / 2, py = 20 * u;
         Panel(px, py, pw, ph, new Color(245, 238, 220, 255));
-        TextCentered($"名所スタンプ帳　{stamps.Count} / {Spots.All.Count}", sw / 2f, py + 16 * u, 28, Rgb(90, 50, 30));
-        TextCentered("B・Esc：閉じる（一時停止中）", sw / 2f, py + 56 * u, 13, Rgb(120, 100, 80));
 
-        int cols = Spots.All.Count > 100 ? 14 : Spots.All.Count > 70 ? 12 : 10;
-        int rows = (Spots.All.Count + cols - 1) / cols;
-        float cellW = (pw - 40 * u) / cols;
-        float cellH = (ph - 225 * u) / rows;
-        float r = Math.Min(cellW, cellH) * 0.42f;
-        for (int i = 0; i < Spots.All.Count; i++)
+        const int cols = 14, pageRows = 8, perPage = cols * pageRows;
+        int totalPages = Math.Max(1, (Spots.All.Count + perPage - 1) / perPage);
+        stampBookPage = Math.Clamp(stampBookPage, 0, totalPages - 1);
+        int start = stampBookPage * perPage;
+        int pageCount = Math.Min(perPage, Spots.All.Count - start);
+
+        TextCentered($"名所スタンプ帳　{stamps.Count} / {Spots.All.Count}", sw / 2f, py + 16 * u, 28, Rgb(90, 50, 30));
+        TextCentered($"B・Esc：閉じる（一時停止中）　←/→：ページ切替（{stampBookPage + 1}/{totalPages}）", sw / 2f, py + 56 * u, 13, Rgb(120, 100, 80));
+
+        if (totalPages > 1)
         {
-            var spot = Spots.All[i];
+            var (prevR, nextR) = StampBookPageRects(px, py, pw, u);
+            var mouse = Raylib.GetMousePosition();
+            bool hasPrev = stampBookPage > 0, hasNext = stampBookPage < totalPages - 1;
+            Panel(prevR.X, prevR.Y, prevR.Width, prevR.Height,
+                !hasPrev ? Rgb(215, 205, 188) : Raylib.CheckCollisionPointRec(mouse, prevR) ? Rgb(117, 73, 43) : Rgb(87, 54, 34));
+            TextCentered("◀ 前のページ", prevR.X + prevR.Width / 2, prevR.Y + 8 * u, 14, hasPrev ? Color.White : Rgb(150, 140, 125));
+            Panel(nextR.X, nextR.Y, nextR.Width, nextR.Height,
+                !hasNext ? Rgb(215, 205, 188) : Raylib.CheckCollisionPointRec(mouse, nextR) ? Rgb(117, 73, 43) : Rgb(87, 54, 34));
+            TextCentered("次のページ ▶", nextR.X + nextR.Width / 2, nextR.Y + 8 * u, 14, hasNext ? Color.White : Rgb(150, 140, 125));
+        }
+
+        float cellW = (pw - 40 * u) / cols;
+        float cellH = (ph - 225 * u) / pageRows;
+        float r = Math.Min(cellW, cellH) * 0.42f;
+        for (int i = 0; i < pageCount; i++)
+        {
+            var spot = Spots.All[start + i];
             var c = new Vector2(px + 20 * u + (i % cols + 0.5f) * cellW, py + 86 * u + (i / cols + 0.5f) * cellH);
             if (stamps.TryGetValue(spot.Key, out double when))
                 DrawStamp(c, r, spot, Rgb(200, 30, 40), 0, Game.FormatClock(when)[..^6]);
             else
             {
                 Raylib.DrawRingLines(c, r * 0.86f, r, 0, 360, 36, Rgb(190, 180, 165));
-                var m = Measure(spot.Name, 11);
-                if (m.X > r * 1.9f) m = Measure(spot.Name[..Math.Min(spot.Name.Length, 6)], 11);
-                TextCentered(spot.Name.Length > 7 ? spot.Name[..7] : spot.Name, c.X, c.Y - 14 * u, 11, Rgb(160, 150, 135));
+                TextCentered(spot.Name.Length > 6 ? spot.Name[..6] : spot.Name, c.X, c.Y - 14 * u, 11, Rgb(160, 150, 135));
                 TextCentered(spot.City.Name, c.X, c.Y + 4 * u, 11, Rgb(170, 160, 145));
             }
         }
@@ -240,13 +263,38 @@ public sealed partial class App
 
     private void HandleStampBookSelection()
     {
-        if ((freeRoam && onMoon) || !Raylib.IsMouseButtonReleased(MouseButton.Left)) return;
-        var nearby = NearbyUncollectedSpots();
+        const int perPage = 14 * 8;
+        int totalPages = Math.Max(1, (Spots.All.Count + perPage - 1) / perPage);
+        if (Raylib.IsKeyPressed(KeyboardKey.Left) || Raylib.IsKeyPressed(KeyboardKey.A))
+            stampBookPage = Math.Max(0, stampBookPage - 1);
+        if (Raylib.IsKeyPressed(KeyboardKey.Right) || Raylib.IsKeyPressed(KeyboardKey.D))
+            stampBookPage = Math.Min(totalPages - 1, stampBookPage + 1);
+
+        if (!Raylib.IsMouseButtonReleased(MouseButton.Left)) return;
         int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+        float u = Ui;
         var mouse = Raylib.GetMousePosition();
+        if (totalPages > 1)
+        {
+            float pw = Math.Min(sw - 40 * u, 1500 * u);
+            float px = (sw - pw) / 2, py = 20 * u;
+            var (prevR, nextR) = StampBookPageRects(px, py, pw, u);
+            if (stampBookPage > 0 && Raylib.CheckCollisionPointRec(mouse, prevR))
+            {
+                stampBookPage--;
+                return;
+            }
+            if (stampBookPage < totalPages - 1 && Raylib.CheckCollisionPointRec(mouse, nextR))
+            {
+                stampBookPage++;
+                return;
+            }
+        }
+        if (freeRoam && onMoon) return;
+        var nearby = NearbyUncollectedSpots();
         for (int i = 0; i < nearby.Length; i++)
         {
-            if (!Raylib.CheckCollisionPointRec(mouse, NearbySpotRect(i, sw, sh, Ui))) continue;
+            if (!Raylib.CheckCollisionPointRec(mouse, NearbySpotRect(i, sw, sh, u))) continue;
             highlightedSpot = nearby[i].Spot;
             var p = SpotMapPosition(highlightedSpot);
             var (baseCenter, _) = BaseBigMapBounds();
@@ -650,7 +698,7 @@ public sealed partial class App
         // 5) 山岳・標高マーカー（アイコンのみ先に描画）
         foreach (var (pName, lat, lon, elev) in GeoFeatures.Peaks)
         {
-            bool majorPeak = elev >= 2400 || pName is "富士山" or "旭岳" or "岩手山" or "鳥海山" or "大山" or "石鎚山" or "阿蘇山" or "桜島" or "宮之浦岳" or "漢拏山" or "ロパチン山";
+            bool majorPeak = elev >= 2400 || pName is "富士山" or "旭岳" or "岩手山" or "鳥海山" or "大山" or "石鎚山" or "阿蘇山" or "桜島" or "宮之浦岳" or "漢拏山" or "ロパチン山" or "デナリ山（マッキンリー）" or "レーニア山" or "マウナ・ケア";
             if (effZoom < 1.3f && !majorPeak) continue;
             if (effZoom < 2.0f && elev < 1400 && !majorPeak) continue;
             var p = to(Game.ToWorld(lat, lon));
@@ -761,7 +809,7 @@ public sealed partial class App
         }
 
         // 11) 主要都市マーカー＆最優先ラベル
-        static bool IsKeyOverseas(string name) => name is "モスクワ" or "サンクトペテルブルク" or "ノヴォシビルスク" or "イルクーツク" or "ヤクーツク" or "ハノイ" or "ホーチミン" or "バンコク" or "シンガポール" or "ジャカルタ" or "デンパサール" or "豊原" or "オハ" or "カムチャツカ" or "ウラジオストク" or "ハバロフスク" or "ソウル" or "釜山" or "済州" or "平壌" or "瀋陽" or "大連" or "北京" or "青島" or "上海" or "福州" or "アモイ" or "香港" or "台北" or "高雄" or "マニラ" or "小笠原" or "ホノルル" or "サンフランシスコ" or "ニューヨーク" or "スワード" or "アンカレジ";
+        static bool IsKeyOverseas(string name) => name is "モスクワ" or "サンクトペテルブルク" or "ノヴォシビルスク" or "イルクーツク" or "ヤクーツク" or "ハノイ" or "ホーチミン" or "バンコク" or "シンガポール" or "ジャカルタ" or "デンパサール" or "豊原" or "オハ" or "カムチャツカ" or "ウラジオストク" or "ハバロフスク" or "ソウル" or "釜山" or "済州" or "平壌" or "瀋陽" or "大連" or "北京" or "青島" or "上海" or "福州" or "アモイ" or "香港" or "台北" or "高雄" or "マニラ" or "小笠原" or "ホノルル" or "サンフランシスコ" or "ロサンゼルス" or "ラスベガス" or "デンバー" or "ダラス" or "ヒューストン" or "シカゴ" or "マイアミ" or "アトランタ" or "ワシントンD.C." or "ニューヨーク" or "ボストン" or "トロント" or "バンクーバー" or "スワード" or "アンカレジ";
         foreach (var c in MapData.Cities.OrderByDescending(c => c.IsGoal || c == game.StartCity || c == game.NavTarget ? 2 : IsKeyOverseas(c.Name) ? 1 : 0))
         {
             var p = to(Game.ToWorld(c));
@@ -810,7 +858,7 @@ public sealed partial class App
 
             foreach (var (pName, lat, lon, elev) in GeoFeatures.Peaks)
             {
-                bool majorPeak = elev >= 2400 || pName is "富士山" or "旭岳" or "岩手山" or "鳥海山" or "大山" or "石鎚山" or "阿蘇山" or "桜島" or "宮之浦岳" or "白頭山（長白山）" or "泰山" or "黄山" or "マヨン山";
+                bool majorPeak = elev >= 2400 || pName is "富士山" or "旭岳" or "岩手山" or "鳥海山" or "大山" or "石鎚山" or "阿蘇山" or "桜島" or "宮之浦岳" or "白頭山（長白山）" or "泰山" or "黄山" or "マヨン山" or "デナリ山（マッキンリー）" or "レーニア山" or "マウナ・ケア";
                 if (!(effZoom > 2.3f || (effZoom > 1.35f && majorPeak))) continue;
                 var p = to(Game.ToWorld(lat, lon));
                 if (!InView(p, 30)) continue;
@@ -887,14 +935,105 @@ public sealed partial class App
         Text($"M：全体地図　[ ]：縮尺×{zoom:0.0}", x + 8 * u, y + size - 22 * u, 12, Sub);
     }
 
+    private static readonly (Vector2 Center, float SpanX, float SpanY) CachedMapBounds = ComputeMapBounds();
+
+    private static (Vector2 Center, float SpanX, float SpanY) ComputeMapBounds()
+    {
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (var island in DecodedIslands)
+            foreach (var p in island)
+            {
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Y < minY) minY = p.Y;
+                if (p.Y > maxY) maxY = p.Y;
+            }
+        return (new Vector2((minX + maxX) / 2, (minY + maxY) / 2), Math.Max(1f, maxX - minX), Math.Max(1f, maxY - minY));
+    }
+
     private (Vector2 baseCenter, float baseScale) BaseBigMapBounds()
     {
         int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
-        var pts = DecodedIslands.SelectMany(i => i).ToList();
-        float minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X);
-        float minY = pts.Min(p => p.Y), maxY = pts.Max(p => p.Y);
-        float scale = Math.Min(sw * 0.88f / (maxX - minX), (sh - 130 * Ui) / (maxY - minY));
-        return (new Vector2((minX + maxX) / 2, (minY + maxY) / 2), scale);
+        float scale = Math.Min(sw * 0.88f / CachedMapBounds.SpanX, (sh - 130 * Ui) / CachedMapBounds.SpanY);
+        return (CachedMapBounds.Center, scale);
+    }
+
+    private static readonly (string Label, double Lat, double Lon, float Zoom)[] MapRegions =
+    {
+        ("全体(0)", 0, 0, 1.0f),
+        ("日本(1)", 36.8, 138.0, 6.5f),
+        ("東アジア(2)", 33.0, 124.0, 3.8f),
+        ("東南アジア(3)", 8.5, 108.0, 3.4f),
+        ("印・中東(4)", 26.5, 62.0, 2.5f),
+        ("ロシア(5)", 56.5, 95.0, 2.2f),
+        ("欧州(6)", 50.0, 10.5, 3.2f),
+        ("アフリカ(7)", 2.0, 20.0, 2.2f),
+        ("豪・NZ(8)", -29.5, 146.0, 2.8f),
+        ("北米(9)", 38.5, 248.0, 2.2f),
+        ("中南米", -14.0, 294.0, 2.1f),
+        ("現在地(Space)", 0, 0, 0f),
+    };
+
+    private Rectangle[] RegionButtonRects(int sw, float u)
+    {
+        float y = (freeRoam && CanEditRoom ? 94 : 54) * u;
+        float gap = 6 * u, h = 28 * u;
+        var widths = new float[MapRegions.Length];
+        float total = 0;
+        for (int i = 0; i < MapRegions.Length; i++)
+        {
+            widths[i] = Measure(MapRegions[i].Label, 13).X + 16 * u;
+            total += widths[i] + (i > 0 ? gap : 0);
+        }
+        float x = (sw - total) / 2f;
+        var rects = new Rectangle[MapRegions.Length];
+        for (int i = 0; i < MapRegions.Length; i++)
+        {
+            rects[i] = new Rectangle(x, y, widths[i], h);
+            x += widths[i] + gap;
+        }
+        return rects;
+    }
+
+    private void JumpBigMapToRegion(int idx)
+    {
+        var (baseCenter, _) = BaseBigMapBounds();
+        if (idx == 0)
+        {
+            bigMapZoom = 1.0f;
+            bigMapPan = Vector2.Zero;
+        }
+        else if (idx == MapRegions.Length - 1)
+        {
+            var cp = CarMapPos;
+            bigMapPan = new Vector2(cp.X - baseCenter.X, cp.Y - baseCenter.Y);
+            bigMapZoom = Math.Max(bigMapZoom, 4.0f);
+        }
+        else
+        {
+            var (_, lat, lon, zoom) = MapRegions[idx];
+            var tp = Game.ToWorld(lat, lon);
+            bigMapPan = new Vector2(tp.X - baseCenter.X, tp.Y - baseCenter.Y);
+            bigMapZoom = zoom;
+        }
+        centerMapOnPlayer = false;
+        Audio.Play(Audio.Select, 0.7f);
+    }
+
+    private bool TryClickRegionBar(int sw, float u)
+    {
+        if (courseEditing) return false;
+        var mouse = Raylib.GetMousePosition();
+        var rects = RegionButtonRects(sw, u);
+        for (int i = 0; i < rects.Length; i++)
+        {
+            if (Raylib.CheckCollisionPointRec(mouse, rects[i]))
+            {
+                JumpBigMapToRegion(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     private (Vector2 center, Vector2 origin, float scale) BigMapView()
@@ -943,17 +1082,22 @@ public sealed partial class App
         if (Raylib.IsKeyDown(KeyboardKey.Up) || Raylib.IsKeyDown(KeyboardKey.W)) bigMapPan.Y -= panSpeed;
         if (Raylib.IsKeyDown(KeyboardKey.Down) || Raylib.IsKeyDown(KeyboardKey.S)) bigMapPan.Y += panSpeed;
 
-        // Space：現在地にフォーカス、R / Home：全体表示にリセット
+        // Space：現在地にフォーカス、R / Home：全体表示にリセット、0〜9：地域ジャンプ
         if (Raylib.IsKeyPressed(KeyboardKey.Space))
-        {
-            var cp = CarMapPos;
-            bigMapPan = new Vector2(cp.X - baseCenter.X, cp.Y - baseCenter.Y);
-            if (bigMapZoom < 2.8f) bigMapZoom = 2.8f;
-        }
+            JumpBigMapToRegion(MapRegions.Length - 1);
         if (Raylib.IsKeyPressed(KeyboardKey.R) || Raylib.IsKeyPressed(KeyboardKey.Home))
+            JumpBigMapToRegion(0);
+        if (!courseEditing && !Raylib.IsKeyDown(KeyboardKey.LeftAlt) && !Raylib.IsKeyDown(KeyboardKey.RightAlt))
         {
-            bigMapZoom = 1.0f;
-            bigMapPan = Vector2.Zero;
+            for (int r = 0; r <= Math.Min(9, MapRegions.Length - 2); r++)
+            {
+                if (Raylib.IsKeyPressed((KeyboardKey)((int)KeyboardKey.Zero + r)) ||
+                    Raylib.IsKeyPressed((KeyboardKey)((int)KeyboardKey.Kp0 + r)))
+                {
+                    JumpBigMapToRegion(r);
+                    break;
+                }
+            }
         }
 
         // マウスドラッグでスクロール、ドラッグなしの短押しでクリック判定
@@ -1014,6 +1158,18 @@ public sealed partial class App
                     : $"ホイール・+/-：拡大縮小（×{bigMapZoom:0.0}）　ドラッグ・矢印：移動　Space：現在地　R：全体　左クリック：ワープ　右クリック：目的地　M・Esc：閉じる"
             : $"ホイール・+/-：拡大縮小（×{bigMapZoom:0.0}）　ドラッグ・矢印：移動　Space：現在地　R：全体　左クリック：出発/ナビ　右クリック：ナビ　M・Esc：閉じる";
         TextCentered(topHelp, sw / 2f, 19 * u, 14, Color.White);
+        if (!courseEditing)
+        {
+            var rRects = RegionButtonRects(sw, u);
+            var mouse = Raylib.GetMousePosition();
+            for (int i = 0; i < rRects.Length; i++)
+            {
+                var r = rRects[i];
+                bool hover = Raylib.CheckCollisionPointRec(mouse, r);
+                Panel(r.X, r.Y, r.Width, r.Height, hover ? Rgb(46, 112, 132) : new Color(22, 50, 82, 235));
+                TextCentered(MapRegions[i].Label, r.X + r.Width / 2, r.Y + 7 * u, 13, hover ? Color.White : Rgb(210, 225, 245));
+            }
+        }
         if (freeRoam) DrawCourseEditorBar(sw, sh, u, moonMap: false);
 
         // 左下：縮尺スケールバー＆凡例パネル
@@ -1060,7 +1216,9 @@ public sealed partial class App
         double lon = 137.0 + mp.X / Math.Cos(36 * Math.PI / 180);
 
         string titleLine = LatLonText(lat, lon);
-        string subLine1 = "左クリック：この場所へワープ / 右クリック：目的地に設定";
+        string subLine1 = freeRoam
+            ? "左クリック：この場所へワープ / 右クリック：目的地に設定"
+            : "都市をクリック：出発またはナビ設定 / 右クリック：ナビ設定";
         string subLine2 = "";
         Color titleCol = Rgb(180, 220, 255);
 
@@ -1108,7 +1266,7 @@ public sealed partial class App
                 titleLine = $"{(got ? "●" : "★")} 名所：{spot.Name}（{spot.City.Name}）";
                 titleCol = got ? Rgb(180, 235, 180) : Rgb(255, 200, 120);
                 subLine1 = got ? "スタンプ獲得済み！" : "未獲得の名所スタンプ（近づくとスタンプGET）";
-                subLine2 = LatLonText(lat, lon);
+                subLine2 = freeRoam ? $"左クリックで名所の前へワープ　{LatLonText(lat, lon)}" : LatLonText(lat, lon);
             }
         }
 
@@ -1126,6 +1284,25 @@ public sealed partial class App
             }
         }
 
+        // 5) 地方都市・町のホバー判定（拡大時）
+        float effZoom = scale / (38f * u);
+        if (effZoom > 1.55f)
+        {
+            foreach (var (tName, tLat, tLon, tier) in GeoFeatures.Towns)
+            {
+                if (effZoom < 2.4f && tier >= 3) continue;
+                float d = Vector2.Distance(MapPt(Game.ToWorld(tLat, tLon), center, origin, scale), mouse);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    titleLine = $"町：{tName}";
+                    titleCol = Rgb(205, 220, 240);
+                    subLine1 = LatLonText(tLat, tLon);
+                    subLine2 = freeRoam ? "左クリックでこの町へワープできます" : "フリーモードでは市街地を自由に走れます";
+                }
+            }
+        }
+
         float pw = 520 * u, ph = (string.IsNullOrEmpty(subLine2) ? 72 : 94) * u;
         float px = sw - pw - 18 * u, py = sh - ph - 18 * u;
         Panel(px, py, pw, ph, new Color(10, 22, 38, 220));
@@ -1138,6 +1315,7 @@ public sealed partial class App
     private void HandleBigMapMouse()
     {
         if (UpdateBigMapCamera(out bool left, out bool right)) return;
+        if (left && TryClickRegionBar(Raylib.GetScreenWidth(), Ui)) return;
         if (!left && !right) return;
 
         var (center, origin, scale) = BigMapView();

@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using JapanDrive.Multiplayer;
 
@@ -14,7 +13,6 @@ internal static class DirectRoom
     public const int Port = 5081;
     private const int MaxFrame = 16384;
     private const string Scheme = "japandrive";
-    private static readonly byte[] DiscoveryReply = "JDR1"u8.ToArray();
 
     private sealed record Request(string? Code, string Action, Guid Token = default, PlayerPose? Pose = null);
     private sealed record Response(int Status, RoomTicket? Ticket = null, RoomSnapshot? Snapshot = null);
@@ -23,139 +21,87 @@ internal static class DirectRoom
     {
         invite = null!;
         if (!Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Scheme ||
-            uri.HostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4) ||
-            uri.Port is <= 0 or > 65535 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+            uri.HostNameType != UriHostNameType.IPv4 || !IsTailAddress(IPAddress.Parse(uri.Host)) ||
+            uri.Port != Port || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
             uri.UserInfo.Length != 0 || !RoomProtocol.IsCode(uri.AbsolutePath.TrimStart('/').ToUpperInvariant()) ||
             uri.AbsolutePath.Length != RoomProtocol.CodeLength + 1) return false;
         invite = uri;
         return true;
     }
 
-    public static bool TryHostAddress(string address) => TryHostInvite(address, "AAAAAA", out _);
-
-    private static bool TryHostInvite(string address, string code, out Uri invite) =>
-        TryInvite($"{Scheme}://{address.Trim()}/{code}", out invite) ||
-        TryInvite($"{Scheme}://{address.Trim()}:{Port}/{code}", out invite);
-
-    public static Task<IRoomConnection> HostAsync(string advertisedAddress, RoomMode mode = RoomMode.Free) => Task.Run<IRoomConnection>(() =>
+    public static Task<IRoomConnection> HostAsync(RoomMode mode) => Task.Run<IRoomConnection>(() =>
     {
+        var tunnel = RequireTunnel();
         string code = RandomNumberGenerator.GetString(RoomProtocol.Alphabet, RoomProtocol.CodeLength);
-        string endpoint = advertisedAddress.Trim();
-        if (endpoint.Length == 0) return new Host(code, null, mode);
-        if (!TryHostInvite(endpoint, code, out var invite)) throw new InvalidDataException();
-        return new Host(code, invite.AbsoluteUri, mode);
+        return new Host(code, mode, tunnel.Address);
     });
 
-    public static async Task<IRoomConnection> JoinAsync(string input, string address = "")
+    private static bool IsTailAddress(IPAddress address) =>
+        address.GetAddressBytes() is [100, >= 64 and <= 127, _, _];
+
+    internal static string SelectTailscaleAddress(
+        IEnumerable<(string Name, string Description, OperationalStatus Status, IPAddress[] Addresses)> adapters)
     {
-        string code;
-        string host;
-        int port;
-        if (TryInvite(input, out var invite))
+        foreach (var adapter in adapters)
         {
-            code = invite.AbsolutePath[1..].ToUpperInvariant();
-            host = invite.IdnHost;
-            port = invite.Port;
+            if (adapter.Status != OperationalStatus.Up ||
+                !(adapter.Description.StartsWith("Tailscale", StringComparison.OrdinalIgnoreCase) ||
+                  adapter.Name.StartsWith("Tailscale", StringComparison.OrdinalIgnoreCase))) continue;
+
+            foreach (var address in adapter.Addresses)
+            {
+                if (IsTailAddress(address)) return address.ToString();
+            }
         }
-        else
+        return "";
+    }
+
+    private sealed record Tunnel(IPAddress Address, int Index);
+
+    private static Tunnel RequireTunnel()
+    {
+        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
         {
-            code = input.Trim().ToUpperInvariant();
-            if (!RoomProtocol.IsCode(code)) throw new InvalidDataException();
+            if (adapter.OperationalStatus != OperationalStatus.Up) continue;
+            var properties = adapter.GetIPProperties();
+            var addresses = properties.UnicastAddresses.Select(a => a.Address).ToArray();
+            var address = SelectTailscaleAddress([(adapter.Name, adapter.Description, adapter.OperationalStatus, addresses)]);
             if (address.Length != 0)
-            {
-                if (!TryHostInvite(address, code, out var endpoint)) throw new InvalidDataException();
-                host = endpoint.IdnHost;
-                port = endpoint.Port;
-            }
-            else
-            {
-                host = (await DiscoverAsync(code)).ToString();
-                port = Port;
-            }
+                return new Tunnel(IPAddress.Parse(address), properties.GetIPv4Properties().Index);
         }
-        var response = await SendAsync(host, port, new Request(code, "join"));
+        throw new HttpRequestException("Tailscale にログインして接続してから、もう一度お試しください。");
+    }
+
+    public static async Task<IRoomConnection> JoinAsync(string input)
+    {
+        if (!TryInvite(input, out var invite)) throw new InvalidDataException();
+        var tunnel = RequireTunnel();
+        string code = invite.AbsolutePath[1..].ToUpperInvariant();
+        var host = IPAddress.Parse(invite.Host);
+        var response = await SendAsync(tunnel, host, new Request(code, "join"));
         var ticket = response.Ticket;
         if (ticket == null || ticket.Code != code || ticket.Token == Guid.Empty ||
             ticket.Seat is < 2 or > RoomProtocol.Capacity || !Enum.IsDefined(ticket.Mode))
             throw new InvalidDataException();
-        return new Guest(host, port, ticket);
+        return new Guest(tunnel, host, ticket);
     }
 
-    private static async Task<IPAddress> DiscoverAsync(string code)
-    {
-        using var socket = new UdpClient(AddressFamily.InterNetwork) { EnableBroadcast = true };
-        var query = Encoding.ASCII.GetBytes($"JDR1/{code}");
-        var destinations = new HashSet<IPAddress> { IPAddress.Broadcast, IPAddress.Loopback };
-        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (adapter.OperationalStatus != OperationalStatus.Up) continue;
-            foreach (var address in adapter.GetIPProperties().UnicastAddresses)
-            {
-                if (address.Address.AddressFamily != AddressFamily.InterNetwork || address.IPv4Mask == null) continue;
-                byte[] ip = address.Address.GetAddressBytes(), mask = address.IPv4Mask.GetAddressBytes();
-                for (int i = 0; i < ip.Length; i++) ip[i] |= (byte)~mask[i];
-                destinations.Add(new IPAddress(ip));
-            }
-        }
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        try
-        {
-            using var retry = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-            var sending = SendDiscoveryQueriesAsync(socket, query, destinations, retry.Token);
-            try
-            {
-                while (true)
-                {
-                    UdpReceiveResult result;
-                    try { result = await socket.ReceiveAsync(timeout.Token); }
-                    catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset) { continue; }
-                    if (result.RemoteEndPoint.Port == Port && result.Buffer.AsSpan().SequenceEqual(DiscoveryReply))
-                        return result.RemoteEndPoint.Address;
-                }
-            }
-            finally
-            {
-                retry.Cancel();
-                await sending;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw new HttpRequestException("同じLAN内にルームが見つかりません。コードと接続先を確認してください。",
-                null, HttpStatusCode.NotFound);
-        }
-    }
-
-    private static async Task SendDiscoveryQueriesAsync(UdpClient socket, byte[] query,
-        IEnumerable<IPAddress> destinations, CancellationToken token)
-    {
-        try
-        {
-            while (true)
-            {
-                foreach (var address in destinations)
-                {
-                    try { await socket.SendAsync(query, new IPEndPoint(address, Port), token); }
-                    catch (SocketException) { }
-                }
-                await Task.Delay(650, token);
-            }
-        }
-        catch (OperationCanceledException) { }
-    }
-
-    private static async Task<Response> SendAsync(string host, int port, Request request)
+    private static async Task<Response> SendAsync(Tunnel tunnel, IPAddress host, Request request)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
-        await tcp.ConnectAsync(host, port, timeout.Token);
+        using var tcp = new TcpClient(new IPEndPoint(tunnel.Address, 0)) { NoDelay = true };
+        // Windows IP_UNICAST_IF takes the IPv4 interface index in network byte order.
+        const SocketOptionName ipUnicastIf = (SocketOptionName)31;
+        tcp.Client.SetSocketOption(SocketOptionLevel.IP, ipUnicastIf,
+            IPAddress.HostToNetworkOrder(tunnel.Index));
+        await tcp.ConnectAsync(host, Port, timeout.Token);
         using var stream = tcp.GetStream();
         await WriteAsync(stream, request, timeout.Token);
         var response = await ReadAsync<Response>(stream, timeout.Token);
         if (response.Status == 200) return response;
         string message = response.Status switch
         {
-            404 => "ルームが見つかりません。ホスト名とコードを確認してください。",
+            404 => "ルームが見つかりません。最新の招待リンクを確認してください。",
             409 => "ルームが満員です（最大4人）。",
             423 => "試合中です。終了後に参加してください。",
             401 => "ホストとの接続が切れました。",
@@ -184,14 +130,14 @@ internal static class DirectRoom
         return JsonSerializer.Deserialize<T>(buffer) ?? throw new InvalidDataException();
     }
 
-    private sealed class Guest(string host, int port, RoomTicket ticket) : IRoomConnection
+    private sealed class Guest(Tunnel tunnel, IPAddress host, RoomTicket ticket) : IRoomConnection
     {
         public RoomTicket Ticket { get; } = ticket;
         public string? Invite => null;
 
         public async Task<RoomSnapshot> ExchangeAsync(PlayerPose pose)
         {
-            var response = await SendAsync(host, port, new Request(Ticket.Code, "pose", Ticket.Token, pose));
+            var response = await SendAsync(tunnel, host, new Request(Ticket.Code, "pose", Ticket.Token, pose));
             if (response.Snapshot == null || !RoomProtocol.ValidSnapshot(response.Snapshot))
                 throw new InvalidDataException();
             return response.Snapshot;
@@ -199,7 +145,7 @@ internal static class DirectRoom
 
         public async Task LeaveAsync()
         {
-            try { await SendAsync(host, port, new Request(Ticket.Code, "leave", Ticket.Token)); }
+            try { await SendAsync(tunnel, host, new Request(Ticket.Code, "leave", Ticket.Token)); }
             catch (Exception e) when (e is SocketException or IOException or InvalidDataException or
                 OperationCanceledException or HttpRequestException or JsonException) { }
         }
@@ -217,29 +163,22 @@ internal static class DirectRoom
         private readonly object gate = new();
         private readonly List<Member> members;
         private readonly RoomMatch match;
-        private readonly TcpListener listener = new(IPAddress.Any, Port);
-        private readonly UdpClient discovery;
+        private readonly TcpListener listener;
         private readonly CancellationTokenSource close = new();
         private readonly SemaphoreSlim clientSlots = new(12);
-        private readonly Task acceptLoop, discoveryLoop;
+        private readonly Task acceptLoop;
         public RoomTicket Ticket { get; }
-        public string? Invite { get; }
+        public string Invite { get; }
 
-        public Host(string code, string? invite, RoomMode mode)
+        public Host(string code, RoomMode mode, IPAddress bindAddress)
         {
             Ticket = new RoomTicket(code, Guid.NewGuid(), 1, mode);
             match = new RoomMatch(mode);
-            Invite = invite;
+            Invite = $"{Scheme}://{bindAddress}:{Port}/{code}";
             members = [new Member(Ticket)];
+            listener = new TcpListener(bindAddress, Port);
             listener.Start(20);
-            try { discovery = new UdpClient(new IPEndPoint(IPAddress.Any, Port)); }
-            catch
-            {
-                listener.Stop();
-                throw;
-            }
             acceptLoop = AcceptAsync(close.Token);
-            discoveryLoop = AnswerDiscoveryAsync(close.Token);
         }
 
         public Task<RoomSnapshot> ExchangeAsync(PlayerPose pose)
@@ -252,8 +191,7 @@ internal static class DirectRoom
         {
             close.Cancel();
             listener.Stop();
-            discovery.Dispose();
-            await Task.WhenAll(acceptLoop, discoveryLoop);
+            await acceptLoop;
             close.Dispose();
         }
 
@@ -278,6 +216,7 @@ internal static class DirectRoom
                 using (client)
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
                 {
+                    if (client.Client.RemoteEndPoint is not IPEndPoint peer || !IsTailAddress(peer.Address)) return;
                     timeout.CancelAfter(TimeSpan.FromSeconds(2));
                     client.NoDelay = true;
                     using var stream = client.GetStream();
@@ -288,21 +227,6 @@ internal static class DirectRoom
             }
             catch (Exception e) when (e is IOException or InvalidDataException or SocketException or JsonException or OperationCanceledException) { }
             finally { clientSlots.Release(); }
-        }
-
-        private async Task AnswerDiscoveryAsync(CancellationToken token)
-        {
-            var query = Encoding.ASCII.GetBytes($"JDR1/{Ticket.Code}");
-            try
-            {
-                while (true)
-                {
-                    var packet = await discovery.ReceiveAsync(token);
-                    if (packet.Buffer.AsSpan().SequenceEqual(query))
-                        await discovery.SendAsync(DiscoveryReply, packet.RemoteEndPoint, token);
-                }
-            }
-            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException) { }
         }
 
         private Response Handle(Request request)

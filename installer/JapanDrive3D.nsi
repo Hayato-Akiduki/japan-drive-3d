@@ -1,6 +1,6 @@
 ﻿; 日本一周ドライブ3D のインストーラー（NSIS）
 ; 作り方は tools/build-release.ps1 を使う（このファイルを直接 makensis に渡してもよい）
-;   makensis /DVERSION=1.2.0 /DSRCDIR=..\配布\日本一周ドライブ3D /DOUTFILE=..\配布\JapanDrive3D-Setup-1.2.0.exe JapanDrive3D.nsi
+;   直接ビルドする場合は /DTAILSCALE_SETUP=<公式セットアップ exe の絶対パス> も指定する
 ;
 ; ゲームの自動更新は「JapanDrive3D-Setup-x.y.z.exe /S /UPDATE /D=<今のフォルダ>」で実行する。
 ;   /UPDATE のとき：デスクトップのショートカットは新しく作らず、終わったらゲームを起動する
@@ -25,6 +25,9 @@ Var IsUpdate
 !ifndef OUTFILE
   !define OUTFILE "..\配布\JapanDrive3D-Setup-${VERSION}.exe"
 !endif
+!ifndef TAILSCALE_SETUP
+  !error "TAILSCALE_SETUP を指定してください（通常は tools/build-release.ps1 を使います）"
+!endif
 
 !define APPNAME "日本一周ドライブ3D"
 !define EXENAME "JapanDrive3D.exe"
@@ -37,7 +40,7 @@ OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\JapanDrive3D"
 InstallDirRegKey HKCU "Software\JapanDrive3D" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor lzma
 BrandingText "${APPNAME} ${VERSION}"
 
 VIProductVersion "${VERSION}.0"
@@ -55,7 +58,7 @@ VIAddVersionKey /LANG=1041 "LegalCopyright" "${PUBLISHER}"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "welcome.bmp"
 !define MUI_WELCOMEPAGE_TITLE "${APPNAME} のセットアップへようこそ"
-!define MUI_WELCOMEPAGE_TEXT "日本の高速道路を走って日本一周する3Dドライブゲームをインストールします。$\r$\n$\r$\n管理者の権限はいりません。インストール後も、ゲームが自動で新しいバージョンに更新できます。$\r$\n$\r$\n「次へ」を押して続けてください。"
+!define MUI_WELCOMEPAGE_TEXT "日本の高速道路を走って日本一周する3Dドライブゲームをインストールします。$\r$\n$\r$\nマルチプレイ用の Tailscale も一緒にインストールできます。Tailscale の追加には管理者の許可が必要です。$\r$\n$\r$\n「次へ」を押して続けてください。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXENAME}"
 !define MUI_FINISHPAGE_RUN_TEXT "${APPNAME} を起動する"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\遊び方.txt"
@@ -108,7 +111,22 @@ Section "デスクトップにショートカットを作る" SecDesktop
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
 SectionEnd
 
-; ---- 自動更新（/UPDATE）のとき ----
+Section "Tailscale をインストール（マルチプレイ用）" SecTailscale
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File /oname=Tailscale-Setup.exe "${TAILSCALE_SETUP}"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\Tailscale-Setup.exe" /norestart' $0
+  IfErrors tsFailed
+  StrCmp $0 0 tsDone
+  StrCmp $0 3010 tsDone
+  tsFailed:
+    MessageBox MB_OK|MB_ICONINFORMATION "Tailscale のインストールが完了しませんでした。ゲームは使用できます。Tailscale を追加するには、このセットアップをもう一度実行してください。"
+  tsDone:
+  SetOutPath "$INSTDIR"
+  Delete "$PLUGINSDIR\Tailscale-Setup.exe"
+SectionEnd
+
 Function .onInit
   StrCpy $IsUpdate 0
   ${GetParameters} $0
@@ -118,6 +136,14 @@ Function .onInit
     StrCpy $IsUpdate 1
     !insertmacro UnselectSection ${SecDesktop}
   notUpdate:
+  IfSilent skipTailscale
+  StrCmp $IsUpdate 1 skipTailscale
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\Tailscale" "ImagePath"
+  StrCmp $0 "" initDone
+  skipTailscale:
+    !insertmacro UnselectSection ${SecTailscale}
+    SectionSetText ${SecTailscale} ""
+  initDone:
 FunctionEnd
 
 Function .onInstSuccess
@@ -129,6 +155,7 @@ FunctionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "ゲーム本体と遊び方メモ（約72MB）。スタートメニューにも登録します。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "デスクトップから起動できるようにします。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecTailscale} "友達と別のネットワークから遊ぶためのアプリです。インストール後、Tailscale にログインしてください。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---- アンインストール ----

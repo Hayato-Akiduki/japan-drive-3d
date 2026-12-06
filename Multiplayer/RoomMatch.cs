@@ -4,8 +4,15 @@ internal sealed class RoomMatch(RoomMode mode)
 {
     internal static readonly (double X, double Z)[] RaceGates =
         [(85, -200), (235, -125), (265, 115), (25, 265), (-190, 100), (-145, -160)];
-    internal static readonly (double X, double Z) ControlPoint = (0, 120);
-    internal const double ControlRadius = 42;
+    internal const int TankRange = 220;
+    internal const int ReloadMs = 1200;
+    internal const int DogfightRange = 450;
+    internal const int DogfightReloadMs = 500;
+    internal const double StampHuntRadius = 220;
+    private static readonly (double X, double Z, double Radius, float TopY)[] LunarObstacles =
+        [(-28, 18, 8.5, 9.5f), (-42, 6, 5.5, 7.0f)];
+    private readonly Dictionary<int, (int Shot, long Time)> shots = new();
+    private readonly Dictionary<int, int> huntMasks = new();
     internal const double GateRadius = 30;
     internal const double EarthGateRadius = 55;
     internal static double SpawnX(int seat) => (seat - 2.5) * 9;
@@ -18,19 +25,54 @@ internal sealed class RoomMatch(RoomMode mode)
     private RoundPhase phase;
     public RoomMode Mode { get; private set; } = mode;
     public RaceCourse? Course { get; private set; }
+    public int Arena { get; private set; }
     public int Revision { get; private set; }
     public bool Locked => phase is RoundPhase.Countdown or RoundPhase.Playing;
 
+    public static bool IsCompetitive(RoomMode mode) => mode is not (RoomMode.Free or RoomMode.CoopWorld);
+
     public static bool RaceWorldIsMoon(RaceCourse? course) => course?.Moon ?? true;
 
-    public static bool MatchUsesMoon(RoomMode mode, RaceCourse? course) =>
-        mode != RoomMode.Race || RaceWorldIsMoon(course);
+    public static bool MatchUsesMoon(RoomMode mode, RaceCourse? course, int arena = 0) => mode switch
+    {
+        RoomMode.Race => RaceWorldIsMoon(course),
+        RoomMode.TankBattle or RoomMode.Tag => arena == 0,
+        _ => false,
+    };
 
     public static double RaceGateRadius(RaceCourse? course) =>
         RaceWorldIsMoon(course) ? GateRadius : EarthGateRadius;
 
     public static (double X, double Z)[] RaceCheckpoints(RaceCourse? course) =>
         course == null ? RaceGates : course.Points.Skip(1).Select(p => (p.X, p.Z)).ToArray();
+
+    public static (double X, double Z, float Heading) TankSpawn(int seat) => seat switch
+    {
+        1 => (0, -160, 0f),
+        2 => (0, 160, 180f),
+        3 => (-160, 0, 90f),
+        _ => (160, 0, 270f),
+    };
+
+    public static double TankBeamDistance(double sx, double sz, float sy, double dx, double dz, double maxRange = TankRange, bool moon = true)
+    {
+        if (!moon) return maxRange;
+        float rayY = sy + 2f;
+        double limit = maxRange;
+        foreach (var obs in LunarObstacles)
+        {
+            if (rayY >= obs.TopY) continue;
+            double ox = obs.X - sx, oz = obs.Z - sz;
+            double proj = ox * dx + oz * dz;
+            double perp2 = ox * ox + oz * oz - proj * proj;
+            double r2 = obs.Radius * obs.Radius;
+            if (perp2 >= r2) continue;
+            double half = Math.Sqrt(r2 - perp2);
+            double tHit = proj - half, tExit = proj + half;
+            if (tExit > 0 && tHit < limit) limit = Math.Max(0, tHit);
+        }
+        return limit;
+    }
 
     public static (double X, double Z, float Heading) RaceSpawn(RaceCourse? course, int seat)
     {
@@ -84,24 +126,38 @@ internal sealed class RoomMatch(RoomMode mode)
                 ResetRound();
                 changed = true;
             }
+            if (config.Arena != Arena)
+            {
+                Arena = config.Arena;
+                ResetRound();
+                changed = true;
+            }
             if (config.UpdateCourse && !CourseEquals(Course, config.Course))
             {
                 Course = config.Course;
-                if (Mode == RoomMode.Race) ResetRound();
+                if (Mode is RoomMode.Race or RoomMode.StampHunt) ResetRound();
                 changed = true;
             }
             if (changed) Revision++;
         }
 
-        if (Mode == RoomMode.Free) return new(players, null, Mode, Course, Revision);
-        if (!Locked && sender == 1 && pose.StartRound && CanStart(players, Mode, Course))
+        if (!IsCompetitive(Mode)) return new(players, null, Mode, Course, Revision, Arena);
+        if (!Locked && sender == 1 && pose.StartRound && CanStart(players, Mode, Course, Arena))
         {
             number++;
             scores.Clear();
+            shots.Clear();
+            huntMasks.Clear();
             foreach (var player in players.Where(p => p.Pose != null)) scores.Add(player.Seat, 0);
             it = Mode == RoomMode.Tag ? scores.Keys.ElementAt(Random.Shared.Next(scores.Count)) : 0;
             startsAt = now + 4000;
-            endsAt = startsAt + (Mode == RoomMode.Race ? RaceDurationMs(Course) : 90_000);
+            long duration = Mode switch
+            {
+                RoomMode.Race => RaceDurationMs(Course),
+                RoomMode.StampHunt => 180_000,
+                _ => 90_000,
+            };
+            endsAt = startsAt + duration;
             nextTag = startsAt + 1_500;
             phase = RoundPhase.Countdown;
             winners = [];
@@ -117,7 +173,7 @@ internal sealed class RoomMatch(RoomMode mode)
                 phase = RoundPhase.Playing;
                 double elapsed = Math.Clamp(Math.Min(now, endsAt) - updatedAt, 0, 250) / 1000d;
                 updatedAt = now;
-                Play(players, now, elapsed);
+                if ((Mode is not (RoomMode.TankBattle or RoomMode.Dogfight)) || now < endsAt) Play(players, sender, now, elapsed);
                 if (phase == RoundPhase.Playing && now >= endsAt)
                 {
                     double best = scores.Values.Max();
@@ -133,20 +189,23 @@ internal sealed class RoomMatch(RoomMode mode)
         };
         return new(players, new RoundSnapshot(number, phase, seconds, it,
             scores.Select(p => new RoundScore(p.Key, p.Value)).ToArray(), winners),
-            Mode, Course, Revision);
+            Mode, Course, Revision, Arena);
     }
 
-    public static bool CanStart(RoomPlayer[] players, RoomMode mode = RoomMode.Control, RaceCourse? course = null)
+    public static bool CanStart(RoomPlayer[] players, RoomMode mode, RaceCourse? course = null, int arena = 0)
     {
-        if (mode == RoomMode.Free || players.Length < 2) return false;
-        bool needMoon = MatchUsesMoon(mode, course);
-        return players.All(player => player?.Pose is { Vehicle: "Sports" } p && p.Moon == needMoon);
+        if (!IsCompetitive(mode) || players.Length < 2) return false;
+        if (mode == RoomMode.StampHunt && (course == null || course.Points.Length < RoomProtocol.MinCoursePoints)) return false;
+        bool needMoon = MatchUsesMoon(mode, course, arena);
+        string? reqVehicle = MatchVehicle(mode);
+        return players.All(player => player?.Pose is { } p && (reqVehicle == null || p.Vehicle == reqVehicle) && p.Moon == needMoon);
     }
 
     private void ResetRound()
     {
         phase = RoundPhase.Waiting;
         scores.Clear();
+        huntMasks.Clear();
         winners = [];
         it = 0;
     }
@@ -161,16 +220,77 @@ internal sealed class RoomMatch(RoomMode mode)
         return true;
     }
 
-    private void Play(RoomPlayer[] players, long now, double elapsed)
+    private static string? MatchVehicle(RoomMode mode) => mode switch
     {
-        bool needMoon = MatchUsesMoon(Mode, Course);
+        RoomMode.TankBattle => "Tank",
+        RoomMode.Dogfight => "Fighter",
+        RoomMode.StampHunt => null,
+        _ => "Sports",
+    };
+
+    private void Play(RoomPlayer[] players, int sender, long now, double elapsed)
+    {
+        bool needMoon = MatchUsesMoon(Mode, Course, Arena);
+        string? reqVehicle = MatchVehicle(Mode);
         var active = players.Where(p => scores.ContainsKey(p.Seat) &&
-            p.Pose is { Vehicle: "Sports" } pose && pose.Moon == needMoon && pose.Round == number).ToArray();
+            p.Pose is { } pose && (reqVehicle == null || pose.Vehicle == reqVehicle) && pose.Moon == needMoon && pose.Round == number).ToArray();
         switch (Mode)
         {
-            case RoomMode.Control:
-                var inside = active.Where(p => Near(p.Pose!, ControlPoint, ControlRadius)).ToArray();
-                if (inside.Length == 1) scores[inside[0].Seat] += elapsed;
+            case RoomMode.TankBattle:
+            case RoomMode.Dogfight:
+                bool dogfight = Mode == RoomMode.Dogfight;
+                int reloadMs = dogfight ? DogfightReloadMs : ReloadMs;
+                var shooter = active.FirstOrDefault(p => p.Seat == sender)?.Pose;
+                if (shooter == null || shooter.Shot == 0) break;
+                if (shots.TryGetValue(sender, out var last))
+                {
+                    if (shooter.Shot <= last.Shot) break;
+                    if (now - last.Time < reloadMs)
+                    {
+                        shots[sender] = (shooter.Shot, last.Time);
+                        break;
+                    }
+                }
+                shots[sender] = (shooter.Shot, now);
+                double angle = (dogfight ? shooter.Heading : shooter.Heading - shooter.TurretYaw) * Math.PI / 180;
+                var (dx, dz) = Math.SinCos(angle);
+                double bestForward = dogfight ? DogfightRange : TankBeamDistance(shooter.X, shooter.Z, shooter.Y, dx, dz, moon: needMoon);
+                double latTol = dogfight ? 18 : 5;
+                double yTol = dogfight ? 24 : 8;
+                int hitSeat = 0;
+                foreach (var opponent in active)
+                {
+                    if (opponent.Seat == sender) continue;
+                    var target = opponent.Pose!;
+                    double x = target.X - shooter.X, z = target.Z - shooter.Z;
+                    double forward = x * dx + z * dz;
+                    if (forward <= 0 || forward > bestForward || Math.Abs(x * dz - z * dx) > latTol ||
+                        Math.Abs(target.Y - shooter.Y) > yTol) continue;
+                    bestForward = forward;
+                    hitSeat = opponent.Seat;
+                }
+                if (hitSeat != 0) scores[sender]++;
+                break;
+            case RoomMode.StampHunt:
+                if (Course == null || Course.Points.Length == 0) break;
+                var targets = Course.Points;
+                foreach (var hunter in active)
+                {
+                    int mask = huntMasks.GetValueOrDefault(hunter.Seat);
+                    for (int i = 0; i < targets.Length; i++)
+                    {
+                        if ((mask & (1 << i)) != 0) continue;
+                        if (!Near(hunter.Pose!, (targets[i].X, targets[i].Z), StampHuntRadius)) continue;
+                        mask |= 1 << i;
+                        huntMasks[hunter.Seat] = mask;
+                        scores[hunter.Seat]++;
+                        if (scores[hunter.Seat] >= targets.Length)
+                        {
+                            Finish([hunter.Seat]);
+                            return;
+                        }
+                    }
+                }
                 break;
             case RoomMode.Race:
                 var gates = RaceCheckpoints(Course);

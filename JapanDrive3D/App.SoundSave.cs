@@ -29,6 +29,9 @@ public sealed partial class App
         Audio.SfxVolume = Math.Clamp(save.SfxVolume, 0f, 1f);
         if (!demoSpeedLimitSet) freeSpeedLimit = save.FreeSpeedLimit;
         if (!demoMt) manualTransmission = save.ManualTransmission;
+        if (!string.IsNullOrWhiteSpace(save.PlayerName))
+            playerName = save.PlayerName.Trim()[..Math.Min(save.PlayerName.Trim().Length, Multiplayer.RoomProtocol.MaxNameLength)];
+        playerColorIndex = Math.Clamp(save.PlayerColorIndex, 0, Multiplayer.RoomProtocol.ColorCount - 1);
     }
 
     private void SaveNow()
@@ -44,6 +47,8 @@ public sealed partial class App
         save.SfxVolume = Audio.SfxVolume;
         save.FreeSpeedLimit = freeSpeedLimit;
         save.ManualTransmission = manualTransmission;
+        save.PlayerName = playerName;
+        save.PlayerColorIndex = playerColorIndex;
         if (freeRoam && free != null && !title)
         {
             save.FreeX = free.PX;

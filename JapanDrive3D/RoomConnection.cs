@@ -24,8 +24,14 @@ internal sealed class RoomConnection(Uri address, RoomTicket ticket) : IRoomConn
     public RoomTicket Ticket { get; } = ticket;
     public string? Invite => null;
 
+    internal static bool AllowedTransport(Uri address) =>
+        address.Scheme == Uri.UriSchemeHttps || address.Scheme == Uri.UriSchemeHttp &&
+        (address.IdnHost.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+         IPAddress.TryParse(address.IdnHost, out var ip) && IPAddress.IsLoopback(ip));
+
     public static async Task<RoomConnection> OpenAsync(Uri address, string? code, RoomMode mode = RoomMode.Free)
     {
+        if (!AllowedTransport(address)) throw new InvalidDataException("外部の中継サーバーには HTTPS が必要です。");
         string path = code == null ? $"v1/rooms?mode={(int)mode}" : $"v1/rooms/{code}/join";
         using var response = await Http.PostAsync(new Uri(address, path), null);
         CheckResponse(response);

@@ -68,7 +68,7 @@ public sealed partial class App
         _ => "スポーツカー",
     };
 
-    private Color PlayerColor => playerKind switch
+    private Color PlayerColor => room != null ? RoomColor(playerColorIndex) : playerKind switch
     {
         VehicleKind.Tank => Rgb(92, 102, 64),
         VehicleKind.Amphibious => Rgb(112, 114, 92),
@@ -293,12 +293,23 @@ public sealed partial class App
             }
             else if (playerKind == VehicleKind.Fighter && freeRoam)
             {
-                // 戦闘機：左クリック・Ctrl で爆弾を投下
+                // 戦闘機：左クリック・Ctrl で爆弾投下（空中戦モードでは対空機銃）
                 bool fire = Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonDown(MouseButton.Left) ||
                             Raylib.IsKeyPressed(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.LeftControl) ||
                             Raylib.IsKeyPressed(KeyboardKey.RightControl) || Raylib.IsKeyDown(KeyboardKey.RightControl);
                 if (shotFile != null && demoFire && demoTime > 2.2f) fire = true;
-                if (fire && reload <= 0) DropFighterBomb(ms);
+                if (fire && reload <= 0)
+                {
+                    if (roomMode == Multiplayer.RoomMode.Dogfight && room != null && roomRound?.Phase == Multiplayer.RoundPhase.Playing && free != null)
+                    {
+                        tankShot++;
+                        tankTraces[room.Ticket.Seat] = (free.PX, free.PZ, freeY, heading, time + 0.16f);
+                        nextRoomUpdate = 0;
+                        reload = Multiplayer.RoomMatch.DogfightReloadMs / 1000f + 0.08f;
+                        Audio.Play(Audio.MachineGun, 0.75f);
+                    }
+                    else DropFighterBomb(ms);
+                }
             }
         }
         reload = Math.Max(0, reload - dt);
@@ -612,7 +623,14 @@ public sealed partial class App
             float ds = MathF.Cos(a), du = -MathF.Sin(a);
             const float t = 0.6f;
             Vector3 aim;
-            if (freeRoam && free != null)
+            if (onMoon && moon != null)
+            {
+                double br = BarrelHeading * Math.PI / 180;
+                var (dx, dz) = Math.SinCos(br);
+                double reach = Math.Min(120, Multiplayer.RoomMatch.TankBeamDistance(moon.PX, moon.PZ, freeY, dx, dz));
+                aim = moon.R(moon.PX + dx * reach, freeY + 2.0f, moon.PZ + dz * reach);
+            }
+            else if (freeRoam && free != null)
             {
                 double br = BarrelHeading * Math.PI / 180;
                 double reach = 7.6 + 230 * t;
@@ -621,6 +639,8 @@ public sealed partial class App
             else aim = scene.P(playerS + ds * (7.6 + 230 * t), playerU + du * (7.6f + 230 * t), 2.05f + 3 * t - 4.9f * t * t);
             var toAim = aim - camera.Position;
             var look = Vector3.Normalize(camera.Target - camera.Position);
+            float maxReload = onMoon && roomMode == Multiplayer.RoomMode.TankBattle
+                ? Multiplayer.RoomMatch.ReloadMs / 1000f + 0.15f : 1.4f;
             if (Vector3.Dot(toAim, look) > 1)
             {
                 var sp = Raylib.GetWorldToScreen(aim, camera);
@@ -630,13 +650,14 @@ public sealed partial class App
                 Raylib.DrawLineEx(sp - new Vector2(r * 1.8f, 0), sp - new Vector2(r * 0.6f, 0), 2 * u, col);
                 Raylib.DrawLineEx(sp + new Vector2(r * 0.6f, 0), sp + new Vector2(r * 1.8f, 0), 2 * u, col);
                 Raylib.DrawLineEx(sp + new Vector2(0, r * 0.6f), sp + new Vector2(0, r * 1.8f), 2 * u, col);
-                if (reload > 0) Raylib.DrawRing(sp, r + 3 * u, r + 6 * u, -90, -90 + 360 * (1 - reload / 1.4f), 24, col);
+                if (reload > 0) Raylib.DrawRing(sp, r + 3 * u, r + 6 * u, -90, -90 + 360 * Math.Clamp(1 - reload / maxReload, 0, 1), 24, col);
             }
-            string info = $"撃破 {destroyed}　砲塔 {(turretYaw > 3 ? "左" : turretYaw < -3 ? "右" : "正面")} {Math.Abs(turretYaw):0}°　{(reload > 0 ? "装填中…" : "発射可能")}";
+            string turretInfo = $"砲塔 {(turretYaw > 3 ? "左" : turretYaw < -3 ? "右" : "正面")} {Math.Abs(turretYaw):0}°　{(reload > 0 ? "装填中…" : "発射可能")}";
+            string info = onMoon && roomMode == Multiplayer.RoomMode.TankBattle ? turretInfo : $"撃破 {destroyed}　{turretInfo}";
             var m = Measure(info, 16);
             float x = (Raylib.GetScreenWidth() - m.X) / 2;
-            Panel(x - 12 * u, 100 * u, m.X + 24 * u, 30 * u, new Color(30, 40, 20, 200));
-            Text(info, x, 105 * u, 16, reload > 0 ? Rgb(255, 180, 120) : Rgb(170, 255, 170));
+            Panel(x - 12 * u, 116 * u, m.X + 24 * u, 30 * u, new Color(30, 40, 20, 200));
+            Text(info, x, 121 * u, 16, reload > 0 ? Rgb(255, 180, 120) : Rgb(170, 255, 170));
         }
         else if (playerKind == VehicleKind.Helicopter && freeRoam && free != null)
         {

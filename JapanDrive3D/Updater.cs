@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -26,8 +27,11 @@ public static class Updater
     public const string ReleasePage = "https://github.com/" + Repo + "/releases/latest";
 
     // テスト用：環境変数で確認先を差し替えられる
-    private static string ApiUrl => Environment.GetEnvironmentVariable("JAPANDRIVE_UPDATE_API")
-        ?? $"https://api.github.com/repos/{Repo}/releases/latest";
+    private static string ApiUrl =>
+#if DEBUG
+        Environment.GetEnvironmentVariable("JAPANDRIVE_UPDATE_API") ??
+#endif
+        $"https://api.github.com/repos/{Repo}/releases/latest";
 
     private static readonly HttpClient Http = CreateClient();
 
@@ -37,7 +41,7 @@ public static class Updater
     public static float Progress { get; private set; }
     public static string Message { get; private set; } = "";
 
-    private static string? assetUrl, assetName;
+    private static string? assetUrl, assetName, assetDigest;
     private static long assetSize;
     private static string? installerPath;
     private static bool UseInstaller => assetName != null && SetupName.IsMatch(assetName);
@@ -92,7 +96,7 @@ public static class Updater
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                string json = await Http.GetStringAsync(ApiUrl, cts.Token);
+                string json = await Http.GetStringAsync(HttpsUri(ApiUrl), cts.Token);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
                 string tag = root.GetProperty("tag_name").GetString() ?? "";
@@ -110,6 +114,7 @@ public static class Updater
                     assetName = name;
                     assetUrl = asset.GetProperty("browser_download_url").GetString();
                     assetSize = asset.GetProperty("size").GetInt64();
+                    assetDigest = asset.TryGetProperty("digest", out var digest) ? digest.GetString() : null;
                 }
                 LatestTag = tag;
                 var cur = new Version(Current.Major, Current.Minor, Math.Max(0, Current.Build));
@@ -140,10 +145,13 @@ public static class Updater
         {
             try
             {
+                if (assetDigest is not { Length: 71 } || !assetDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
+                    || !assetDigest[7..].All(Uri.IsHexDigit))
+                    throw new InvalidDataException("更新ファイルの SHA-256 を確認できません");
                 Directory.CreateDirectory(WorkDir);
                 string file = Path.Combine(WorkDir, assetName);
                 // 前にダウンロードし終わっていたら、それを使う
-                if (!(File.Exists(file) && new FileInfo(file).Length == assetSize))
+                if (!(File.Exists(file) && new FileInfo(file).Length == assetSize && MatchesDigest(file)))
                 {
                     // 通信が一瞬切れることもあるので3回まで試す
                     for (int attempt = 1; ; attempt++)
@@ -151,6 +159,7 @@ public static class Updater
                         try
                         {
                             await DownloadTo(file);
+                            if (!MatchesDigest(file)) throw new InvalidDataException("更新ファイルの SHA-256 が一致しません");
                             break;
                         }
                         catch (Exception) when (attempt < 3)
@@ -173,7 +182,8 @@ public static class Updater
                 // 古いリリース：zip を展開して exe を入れ替える
                 string extract = Path.Combine(WorkDir, "new");
                 if (Directory.Exists(extract)) Directory.Delete(extract, true);
-                ZipFile.ExtractToDirectory(file, extract);
+                using (var archive = OpenVerified(file))
+                    ZipFile.ExtractToDirectory(archive, extract);
                 string newExe = Directory.GetFiles(extract, "JapanDrive3D.exe", SearchOption.AllDirectories).FirstOrDefault()
                     ?? throw new FileNotFoundException("更新ファイルの中に JapanDrive3D.exe がありません");
                 Install(newExe);
@@ -195,9 +205,41 @@ public static class Updater
         });
     }
 
+    private static Uri HttpsUri(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri : throw new InvalidDataException("更新には HTTPS が必要です");
+
+    private static bool MatchesDigest(string file)
+    {
+        using var input = File.OpenRead(file);
+        return MatchesDigest(input, assetDigest);
+    }
+
+    internal static bool MatchesDigest(Stream input, string? expected)
+    {
+        return string.Equals("sha256:" + Convert.ToHexString(SHA256.HashData(input)), expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static FileStream OpenVerified(string file)
+    {
+        var input = File.OpenRead(file);
+        try
+        {
+            if (!MatchesDigest(input, assetDigest)) throw new InvalidDataException("更新ファイルの SHA-256 が一致しません");
+            input.Position = 0;
+            return input;
+        }
+        catch
+        {
+            input.Dispose();
+            throw;
+        }
+    }
+
     private static async Task DownloadTo(string path)
     {
-        using var res = await Http.GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead);
+        // .NET 10 follows HTTPS redirects but rejects HTTPS-to-HTTP downgrades.
+        using var res = await Http.GetAsync(HttpsUri(assetUrl!), HttpCompletionOption.ResponseHeadersRead);
         res.EnsureSuccessStatusCode();
         long total = res.Content.Headers.ContentLength ?? assetSize;
         await using var src = await res.Content.ReadAsStreamAsync();
@@ -207,6 +249,7 @@ public static class Updater
         int n;
         while ((n = await src.ReadAsync(buf)) > 0)
         {
+            if (done + n > assetSize) throw new IOException("更新ファイルが指定サイズを超えました");
             await dst.WriteAsync(buf.AsMemory(0, n));
             done += n;
             if (total > 0) Progress = (float)done / total;
@@ -259,16 +302,27 @@ public static class Updater
     /// インストーラーのときは「画面なし（/S）・更新モード（/UPDATE）・今のフォルダ（/D）」で実行し、
     /// インストールが終わるとインストーラーが新しいゲームを起動する。
     /// </summary>
-    public static void Restart()
+    public static bool Restart()
     {
-        if (ExePath == null) return;
+        if (ExePath == null) return false;
         if (status == State.ReadyToInstall && installerPath != null)
         {
             // /D は最後に、引用符なしで書く決まり（フォルダ名に空白があってもよい）
-            Process.Start(new ProcessStartInfo(installerPath, $"/S /UPDATE /D={ExeDir}") { UseShellExecute = false });
-            return;
+            try
+            {
+                using var verified = OpenVerified(installerPath);
+                Process.Start(new ProcessStartInfo(installerPath, $"/S /UPDATE /D={ExeDir}") { UseShellExecute = false });
+                return true;
+            }
+            catch (Exception e)
+            {
+                Message = "更新を開始できませんでした：" + e.Message;
+                status = State.Failed;
+                return false;
+            }
         }
         Process.Start(new ProcessStartInfo(ExePath) { UseShellExecute = false, WorkingDirectory = ExeDir });
+        return true;
     }
 
     public static void OpenReleasePage()

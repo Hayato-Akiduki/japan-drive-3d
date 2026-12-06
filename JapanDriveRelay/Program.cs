@@ -1,8 +1,23 @@
 using System.Security.Cryptography;
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 using JapanDrive.Multiplayer;
 
 var builder = WebApplication.CreateBuilder(args);
+var proxy = builder.Configuration["TrustedProxy"];
+if (!string.IsNullOrWhiteSpace(proxy))
+{
+    var trustedAddress = IPAddress.Parse(proxy);
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Add(trustedAddress);
+        options.ForwardLimit = 1;
+    });
+}
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 4096);
 builder.Services.AddRateLimiter(options =>
 {
@@ -13,18 +28,27 @@ builder.Services.AddRateLimiter(options =>
             PermitLimit = 40,
             Window = TimeSpan.FromMinutes(1),
         }));
+    options.AddPolicy("gameplay", context => RateLimitPartition.GetTokenBucketLimiter(
+        context.Connection.RemoteIpAddress, _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = 120,
+            TokensPerPeriod = 80,
+            ReplenishmentPeriod = TimeSpan.FromSeconds(1),
+            AutoReplenishment = true,
+        }));
 });
 var app = builder.Build();
 var rooms = new RoomDirectory();
 
+if (!string.IsNullOrWhiteSpace(proxy)) app.UseForwardedHeaders();
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok());
 app.MapPost("/v1/rooms", (int? mode) => rooms.Create((RoomMode)(mode ?? 0))).RequireRateLimiting("admission");
 app.MapPost("/v1/rooms/{code}/join", (string code) => rooms.Join(code)).RequireRateLimiting("admission");
 app.MapPost("/v1/rooms/{code}/pose", (string code, PlayerPose pose, HttpRequest request) =>
-    rooms.Exchange(code, ReadToken(request), pose));
+    rooms.Exchange(code, ReadToken(request), pose)).RequireRateLimiting("gameplay");
 app.MapDelete("/v1/rooms/{code}/session", (string code, HttpRequest request) =>
-    rooms.Leave(code, ReadToken(request)));
+    rooms.Leave(code, ReadToken(request))).RequireRateLimiting("gameplay");
 app.Run();
 
 static Guid ReadToken(HttpRequest request)

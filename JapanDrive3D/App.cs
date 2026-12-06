@@ -175,8 +175,8 @@ public sealed partial class App
             if (restartRequested)
             {
                 // 新しい版で起動し直す
-                Updater.Restart();
-                break;
+                restartRequested = false;
+                if (Updater.Restart()) break;
             }
         }
 
@@ -682,7 +682,7 @@ public sealed partial class App
             return;
         }
         bool roadShortcut = Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt);
-        if (!CompetitiveRoom && !bigMap && detour == null && !roadShortcut)
+        if ((!CompetitiveRoom || roomMode == Multiplayer.RoomMode.StampHunt) && !bigMap && detour == null && !roadShortcut)
         {
             for (int i = 0; i < PlayerKinds.Length; i++)
             {
@@ -751,7 +751,7 @@ public sealed partial class App
         if (Raylib.IsKeyPressed(KeyboardKey.C)) cockpit = !cockpit;
         if (Raylib.IsKeyPressed(KeyboardKey.F)) game.Refuel();
         if (Raylib.IsKeyPressed(KeyboardKey.U)) game.UTurn();
-        if (Raylib.IsKeyPressed(KeyboardKey.Space)) game.FastForward = !game.FastForward;
+        if (!bigMap && Raylib.IsKeyPressed(KeyboardKey.Space)) game.FastForward = !game.FastForward;
         if (Raylib.IsKeyPressed(KeyboardKey.G))
         {
             game.AutoDrive = !game.AutoDrive;

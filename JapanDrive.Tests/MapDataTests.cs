@@ -102,7 +102,8 @@ public class MapDataTests
     [Fact]
     public void GeneratedCoastlinesHaveNoLongVisibleEdges()
     {
-        var rings = SoutheastAsiaGeo.Land.Concat(RussiaGeo.Land).Select(JapanOutline.Decode);
+        var rings = SoutheastAsiaGeo.Land.Concat(RussiaGeo.Land).Concat(EuropeGeo.Land).Concat(OceaniaGeo.Land)
+            .Concat(SouthAsiaMiddleEastGeo.Land).Concat(AfricaGeo.Land).Concat(LatinAmericaGeo.Land).Select(JapanOutline.Decode);
         var problems = new List<string>();
         foreach (var ring in rings)
             for (int i = 0; i < ring.Length; i++)

@@ -350,21 +350,173 @@ public static class JapanOutline
         {
             (50.28, 142.65), (49.85, 142.82), (49.48, 142.98), (49.25, 143.02),
         }),
+        ("ミシシッピ川", 1, new (double, double)[]
+        {
+            (47.22, 264.78), (44.95, 266.75), (41.52, 269.42), (38.63, 269.82),
+            (35.15, 269.92), (32.35, 269.10), (30.45, 268.82), (29.95, 269.93), (29.15, 270.75),
+        }),
+        ("ミズーリ川", 2, new (double, double)[]
+        {
+            (47.50, 248.70), (46.81, 259.22), (42.50, 263.60), (41.26, 264.08),
+            (39.11, 265.42), (38.80, 269.85),
+        }),
+        ("コロンビア川", 2, new (double, double)[]
+        {
+            (49.00, 242.38), (46.28, 240.72), (45.65, 238.80), (45.62, 237.30), (46.24, 236.05),
+        }),
+        ("コロラド川", 2, new (double, double)[]
+        {
+            (40.15, 254.15), (38.57, 250.45), (36.10, 247.90), (36.02, 245.26), (34.48, 245.65), (32.72, 245.38),
+        }),
+        ("サクラメント川", 4, new (double, double)[]
+        {
+            (40.59, 237.61), (39.73, 238.05), (38.58, 238.49), (38.05, 238.12),
+        }),
+        ("ハドソン川", 4, new (double, double)[]
+        {
+            (44.10, 286.05), (42.65, 286.25), (41.70, 286.06), (40.71, 285.98),
+        }),
+        ("セントローレンス川", 2, new (double, double)[]
+        {
+            (44.23, 283.52), (45.50, 286.45), (46.81, 288.80), (48.45, 291.50),
+        }),
+        ("ユーコン川", 2, new (double, double)[]
+        {
+            (64.06, 220.55), (65.87, 215.95), (65.17, 207.98), (62.80, 199.80), (62.60, 195.20),
+        }),
+        // ヨーロッパ
+        ("ドナウ川", 1, new (double, double)[]
+        {
+            (48.00, 8.50), (48.40, 10.00), (49.02, 12.10), (48.31, 14.29), (48.21, 16.37),
+            (47.50, 19.04), (44.82, 20.46), (43.75, 24.85), (45.20, 28.80), (45.22, 29.65),
+        }),
+        ("ライン川", 2, new (double, double)[]
+        {
+            (46.63, 8.70), (47.56, 7.59), (48.58, 7.75), (50.00, 8.27), (50.94, 6.96),
+            (51.84, 5.87), (51.92, 4.48), (51.98, 4.10),
+        }),
+        ("セーヌ川", 3, new (double, double)[]
+        {
+            (47.49, 4.72), (48.30, 4.07), (48.86, 2.35), (49.44, 1.09), (49.49, 0.11),
+        }),
+        ("テムズ川", 4, new (double, double)[]
+        {
+            (51.70, -2.03), (51.75, -1.26), (51.51, -0.13), (51.50, 0.72),
+        }),
+        ("エルベ川", 2, new (double, double)[]
+        {
+            (50.03, 15.78), (51.05, 13.74), (52.13, 11.63), (53.55, 9.99), (53.88, 8.70),
+        }),
+        ("ローヌ川", 3, new (double, double)[]
+        {
+            (46.57, 8.38), (46.20, 6.14), (45.76, 4.84), (43.95, 4.80), (43.35, 4.83),
+        }),
+        ("ポー川", 3, new (double, double)[]
+        {
+            (44.70, 7.09), (45.07, 7.69), (45.13, 10.02), (44.84, 11.62), (44.97, 12.50),
+        }),
+        // オーストラリア・ニュージーランド
+        ("マレー川", 1, new (double, double)[]
+        {
+            (-36.50, 148.20), (-36.08, 146.92), (-36.13, 144.75), (-34.18, 142.16),
+            (-34.17, 140.75), (-35.12, 139.27), (-35.56, 138.88),
+        }),
+        ("ダーリング川", 2, new (double, double)[]
+        {
+            (-29.96, 146.86), (-30.09, 145.94), (-31.56, 143.38), (-32.39, 142.42), (-34.11, 141.91),
+        }),
+        ("ワイカト川", 4, new (double, double)[]
+        {
+            (-38.69, 176.07), (-38.22, 175.72), (-37.79, 175.28), (-37.37, 174.72),
+        }),
+        // インド・中東
+        ("ガンジス川", 1, new (double, double)[]
+        {
+            (30.99, 78.93), (29.95, 78.16), (26.45, 80.33), (25.43, 81.85),
+            (25.32, 83.01), (25.61, 85.14), (24.80, 87.90), (23.50, 89.80), (22.30, 90.60),
+        }),
+        ("インダス川", 1, new (double, double)[]
+        {
+            (35.30, 75.60), (34.00, 72.70), (32.90, 71.50), (30.16, 70.90),
+            (27.70, 68.86), (25.39, 68.37), (24.00, 67.50),
+        }),
+        ("ユーフラテス川", 2, new (double, double)[]
+        {
+            (38.70, 38.80), (36.80, 38.00), (35.95, 39.00), (34.45, 40.90),
+            (33.35, 43.78), (31.05, 46.25), (30.50, 47.80), (29.95, 48.55),
+        }),
+        // アフリカ
+        ("ナイル川", 1, new (double, double)[]
+        {
+            (0.45, 33.20), (4.85, 31.60), (9.50, 31.65), (15.60, 32.55),
+            (19.17, 30.48), (22.00, 31.35), (24.09, 32.90), (27.18, 31.18),
+            (30.04, 31.24), (31.45, 30.40),
+        }),
+        ("コンゴ川", 1, new (double, double)[]
+        {
+            (-5.00, 26.80), (0.52, 25.20), (2.15, 22.40), (0.05, 18.25),
+            (-4.32, 15.31), (-5.85, 13.05), (-6.05, 12.35),
+        }),
+        ("ニジェール川", 1, new (double, double)[]
+        {
+            (9.10, -10.70), (12.64, -8.00), (16.77, -3.00), (13.51, 2.11),
+            (9.10, 6.00), (7.80, 6.74), (4.50, 6.05),
+        }),
+        ("ザンベジ川", 2, new (double, double)[]
+        {
+            (-11.40, 24.30), (-15.00, 23.10), (-17.92, 25.85), (-16.52, 28.76),
+            (-15.60, 30.42), (-16.16, 33.59), (-18.85, 36.28),
+        }),
+        // 中南米
+        ("アマゾン川", 1, new (double, double)[]
+        {
+            (-4.45, 286.50), (-3.75, 286.75), (-4.20, 290.06), (-3.35, 295.30),
+            (-3.12, 299.98), (-2.44, 305.30), (-1.45, 307.75), (0.05, 310.10),
+        }),
+        ("パラナ川", 1, new (double, double)[]
+        {
+            (-20.05, 309.00), (-25.51, 305.41), (-27.47, 301.16), (-31.63, 299.30),
+            (-32.95, 299.36), (-34.45, 301.55),
+        }),
     };
 
-    /// <summary>地図表示用の粗い海岸線（大きな島＋樺太・韓国・台湾・東南アジア・ロシア）。</summary>
+    /// <summary>地図表示用の粗い海岸線（世界全土）。</summary>
     public static readonly (double Lat, double Lon)[][] Islands =
-        JapanGeo.Outline.Select(Decode).Concat(ExtraIslands).Concat(NorthAmericaGeo.Land.Select(Decode)).Concat(SoutheastAsiaGeo.Land.Select(Decode)).Concat(RussiaGeo.Land.Select(Decode)).ToArray();
+        JapanGeo.Outline.Select(Decode).Concat(ExtraIslands)
+            .Concat(NorthAmericaGeo.Land.Select(Decode))
+            .Concat(SoutheastAsiaGeo.Land.Select(Decode))
+            .Concat(RussiaGeo.Land.Select(Decode))
+            .Concat(EuropeGeo.Land.Select(Decode))
+            .Concat(OceaniaGeo.Land.Select(Decode))
+            .Concat(SouthAsiaMiddleEastGeo.Land.Select(Decode))
+            .Concat(AfricaGeo.Land.Select(Decode))
+            .Concat(LatinAmericaGeo.Land.Select(Decode)).ToArray();
 
-    /// <summary>細かい海岸線（小さな島＋樺太・韓国・台湾・東南アジア・ロシア）。</summary>
+    /// <summary>細かい海岸線（世界全土）。</summary>
     public static readonly (double Lat, double Lon)[][] Detailed =
-        JapanGeo.Land.Select(Decode).Concat(ExtraIslands).Concat(NorthAmericaGeo.Land.Select(Decode)).Concat(SoutheastAsiaGeo.Land.Select(Decode)).Concat(RussiaGeo.Land.Select(Decode)).ToArray();
+        JapanGeo.Land.Select(Decode).Concat(ExtraIslands)
+            .Concat(NorthAmericaGeo.Land.Select(Decode))
+            .Concat(SoutheastAsiaGeo.Land.Select(Decode))
+            .Concat(RussiaGeo.Land.Select(Decode))
+            .Concat(EuropeGeo.Land.Select(Decode))
+            .Concat(OceaniaGeo.Land.Select(Decode))
+            .Concat(SouthAsiaMiddleEastGeo.Land.Select(Decode))
+            .Concat(AfricaGeo.Land.Select(Decode))
+            .Concat(LatinAmericaGeo.Land.Select(Decode)).ToArray();
 
-    /// <summary>全湖沼（日本＋樺太・韓国・台湾・東南アジア・ロシア）。</summary>
+    /// <summary>全湖沼（世界全土）。</summary>
     public static readonly (string Name, (double Lat, double Lon)[] Points)[] AllLakes =
-        JapanGeo.Lakes.Select(l => (l.Name, Decode(l.Points))).Concat(ExtraLakes).Concat(NorthAmericaGeo.Lakes.Select(l => (l.Name, Decode(l.Points)))).Concat(SoutheastAsiaGeo.Lakes.Select(l => (l.Name, Decode(l.Points)))).Concat(RussiaGeo.Lakes.Select(l => (l.Name, Decode(l.Points)))).ToArray();
+        JapanGeo.Lakes.Select(l => (l.Name, Decode(l.Points))).Concat(ExtraLakes)
+            .Concat(NorthAmericaGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(SoutheastAsiaGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(RussiaGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(EuropeGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(OceaniaGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(SouthAsiaMiddleEastGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(AfricaGeo.Lakes.Select(l => (l.Name, Decode(l.Points))))
+            .Concat(LatinAmericaGeo.Lakes.Select(l => (l.Name, Decode(l.Points)))).ToArray();
 
-    /// <summary>全河川（日本＋樺太・韓国・台湾・東南アジア・ロシア）。</summary>
+    /// <summary>全河川（世界全土）。</summary>
     public static readonly (string Name, int Rank, (double Lat, double Lon)[] Points)[] AllRivers =
         JapanGeo.Rivers.Select(r => (r.Name, r.Rank, Decode(r.Points))).Concat(ExtraRivers).ToArray();
 
@@ -377,8 +529,18 @@ public static class JapanOutline
     /// <summary>地図に描かない線（大陸の切り抜きの辺や内陸の境界）なら true。</summary>
     public static bool HiddenEdge((double Lat, double Lon) a, (double Lat, double Lon) b) =>
         InlandCorners.Contains(a) || InlandCorners.Contains(b)
-        || (a.Lat == b.Lat && (Array.IndexOf(SoutheastAsiaGeo.CutLats, a.Lat) >= 0 || Array.IndexOf(RussiaGeo.CutLats, a.Lat) >= 0))
-        || (a.Lon == b.Lon && (Array.IndexOf(SoutheastAsiaGeo.CutLons, a.Lon) >= 0 || Array.IndexOf(RussiaGeo.CutLons, a.Lon) >= 0));
+        || (a.Lat == b.Lat && (Array.IndexOf(SoutheastAsiaGeo.CutLats, a.Lat) >= 0
+            || Array.IndexOf(RussiaGeo.CutLats, a.Lat) >= 0
+            || Array.IndexOf(EuropeGeo.CutLats, a.Lat) >= 0
+            || Array.IndexOf(SouthAsiaMiddleEastGeo.CutLats, a.Lat) >= 0
+            || Array.IndexOf(AfricaGeo.CutLats, a.Lat) >= 0
+            || Array.IndexOf(LatinAmericaGeo.CutLats, a.Lat) >= 0))
+        || (a.Lon == b.Lon && (Array.IndexOf(SoutheastAsiaGeo.CutLons, a.Lon) >= 0
+            || Array.IndexOf(RussiaGeo.CutLons, a.Lon) >= 0
+            || Array.IndexOf(EuropeGeo.CutLons, a.Lon) >= 0
+            || Array.IndexOf(SouthAsiaMiddleEastGeo.CutLons, a.Lon) >= 0
+            || Array.IndexOf(AfricaGeo.CutLons, a.Lon) >= 0
+            || Array.IndexOf(LatinAmericaGeo.CutLons, a.Lon) >= 0));
 
     /// <summary>「緯度×10000, 経度×10000」を交互に並べた整数を、緯度・経度の組に戻す。</summary>
     public static (double Lat, double Lon)[] Decode(int[] a)
